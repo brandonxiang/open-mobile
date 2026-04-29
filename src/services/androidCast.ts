@@ -181,6 +181,10 @@ export async function startAndroidCast({
   onVideoSizeChange,
   onServerLog,
 }: StartAndroidCastOptions): Promise<AndroidCastSession> {
+  let adb: Adb | undefined;
+  let client: Awaited<ReturnType<typeof AdbScrcpyClient.start>> | undefined;
+  let decoder: WebCodecsVideoDecoder | undefined;
+
   const support = getAndroidCastSupport();
   if (!support.supported) {
     throw new Error(support.reason);
@@ -198,98 +202,114 @@ export async function startAndroidCast({
   }
 
   onPhaseChange?.('authenticating', '等待手机 USB 调试授权');
-  const connection = await device.connect();
-  const transport = await AdbDaemonTransport.authenticate({
-    serial: device.serial,
-    connection,
-    credentialStore: new AdbWebCredentialStore(ADB_KEY_NAME),
-  });
-  const adb = new Adb(transport);
+  try {
+    const connection = await device.connect();
+    const transport = await AdbDaemonTransport.authenticate({
+      serial: device.serial,
+      connection,
+      credentialStore: new AdbWebCredentialStore(ADB_KEY_NAME),
+    });
+    adb = new Adb(transport);
 
-  const deviceInfo = await getDeviceInfo(adb, device.serial, device.name);
+    const deviceInfo = await getDeviceInfo(adb, device.serial, device.name);
 
-  onPhaseChange?.('pushing-server', `推送 scrcpy server ${SCRCPY_SERVER_VERSION}`);
-  await pushScrcpyServer(adb);
+    onPhaseChange?.('pushing-server', `推送 scrcpy server ${SCRCPY_SERVER_VERSION}`);
+    await pushScrcpyServer(adb);
 
-  onPhaseChange?.('starting-stream', '启动 Android 屏幕视频流');
-  const scrcpyOptions = new AdbScrcpyOptions3_3_3({
-    audio: false,
-    control: true,
-    maxSize: 1280,
-    maxFps: 60,
-    video: true,
-    videoBitRate: 8_000_000,
-    videoCodec: 'h264',
-  });
-  const client = await AdbScrcpyClient.start(adb, DefaultServerPath, scrcpyOptions);
+    onPhaseChange?.('starting-stream', '启动 Android 屏幕视频流');
+    const scrcpyOptions = new AdbScrcpyOptions3_3_3({
+      audio: false,
+      control: true,
+      maxSize: 1280,
+      maxFps: 60,
+      video: true,
+      videoBitRate: 8_000_000,
+      videoCodec: 'h264',
+    });
+    client = await AdbScrcpyClient.start(adb, DefaultServerPath, scrcpyOptions);
 
-  void client.output.pipeTo(
-    new WritableStream<string>({
-      write(line) {
-        onServerLog?.(line);
-      },
-    }),
-  );
-
-  const video = await client.videoStream;
-  const renderer = createRenderer(canvas);
-  const decoder = new WebCodecsVideoDecoder({
-    codec: video.metadata.codec,
-    renderer,
-  });
-  let videoSize = {
-    width: video.width,
-    height: video.height,
-  };
-
-  const removeSizeListener = decoder.sizeChanged((size) => {
-    videoSize = size;
-    onVideoSizeChange?.(size);
-  });
-
-  void video.stream.pipeTo(decoder.writable).catch((error) => {
-    onServerLog?.(formatAndroidCastError(error));
-  });
-
-  onPhaseChange?.('streaming', `${videoSize.width} x ${videoSize.height}`);
-  onVideoSizeChange?.(videoSize);
-
-  return {
-    device: deviceInfo,
-    serverVersion: SCRCPY_SERVER_VERSION,
-    videoSize,
-    async injectPointerEvent(event, target) {
-      const controller = client.controller;
-      if (!controller || videoSize.width === 0 || videoSize.height === 0) return;
-
-      if (event.type === 'pointerdown') {
-        target.setPointerCapture(event.pointerId);
-      }
-
-      const { pointerX, pointerY } = mapPointerToVideo(
-        event,
-        target.getBoundingClientRect(),
-        videoSize,
-      );
-      await controller.injectTouch({
-        action: getPointerAction(event),
-        pointerId: event.pointerType === 'mouse' ? ScrcpyPointerId.Mouse : BigInt(event.pointerId),
-        pointerX,
-        pointerY,
-        videoWidth: videoSize.width,
-        videoHeight: videoSize.height,
-        pressure: event.buttons === 0 ? 0 : 1,
-        actionButton: POINTER_BUTTONS[event.button] ?? AndroidMotionEventButton.Primary,
-        buttons: event.buttons,
+    void client.output
+      .pipeTo(
+        new WritableStream<string>({
+          write(line) {
+            onServerLog?.(line);
+          },
+        }),
+      )
+      .catch((error) => {
+        onServerLog?.(formatAndroidCastError(error));
       });
-    },
-    async close() {
-      removeSizeListener();
-      decoder.dispose();
-      await client.close();
-      await adb.close();
-    },
-  };
+
+    const video = await client.videoStream;
+    const renderer = createRenderer(canvas);
+    decoder = new WebCodecsVideoDecoder({
+      codec: video.metadata.codec,
+      renderer,
+    });
+    let videoSize = {
+      width: video.width,
+      height: video.height,
+    };
+
+    const removeSizeListener = decoder.sizeChanged((size) => {
+      videoSize = size;
+      onVideoSizeChange?.(size);
+    });
+
+    void video.stream.pipeTo(decoder.writable).catch((error) => {
+      onServerLog?.(formatAndroidCastError(error));
+    });
+
+    const activeAdb = adb;
+    const activeClient = client;
+    const activeDecoder = decoder;
+
+    onPhaseChange?.('streaming', `${videoSize.width} x ${videoSize.height}`);
+    onVideoSizeChange?.(videoSize);
+
+    return {
+      device: deviceInfo,
+      serverVersion: SCRCPY_SERVER_VERSION,
+      videoSize,
+      async injectPointerEvent(event, target) {
+        const controller = activeClient.controller;
+        if (!controller || videoSize.width === 0 || videoSize.height === 0) return;
+
+        if (event.type === 'pointerdown') {
+          target.setPointerCapture(event.pointerId);
+        }
+
+        const { pointerX, pointerY } = mapPointerToVideo(
+          event,
+          target.getBoundingClientRect(),
+          videoSize,
+        );
+        await controller.injectTouch({
+          action: getPointerAction(event),
+          pointerId:
+            event.pointerType === 'mouse' ? ScrcpyPointerId.Mouse : BigInt(event.pointerId),
+          pointerX,
+          pointerY,
+          videoWidth: videoSize.width,
+          videoHeight: videoSize.height,
+          pressure: event.buttons === 0 ? 0 : 1,
+          actionButton: POINTER_BUTTONS[event.button] ?? AndroidMotionEventButton.Primary,
+          buttons: event.buttons,
+        });
+      },
+      async close() {
+        removeSizeListener();
+        activeDecoder.dispose();
+        await activeClient.close();
+        await activeAdb.close();
+      },
+    };
+  } catch (error) {
+    decoder?.dispose();
+    await client?.close().catch(() => undefined);
+    await adb?.close().catch(() => undefined);
+    throw error;
+  }
 }
 
 function createRenderer(canvas: HTMLCanvasElement): VideoFrameRenderer {
