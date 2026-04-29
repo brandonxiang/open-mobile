@@ -36,7 +36,16 @@ export default defineConfig({
     'process.env.__DEV__': isDev,
   },
   optimizeDeps: {
-    exclude: ['@yume-chan/fetch-scrcpy-server'],
+    exclude: [
+      '@yume-chan/adb',
+      '@yume-chan/adb-credential-web',
+      '@yume-chan/adb-daemon-webusb',
+      '@yume-chan/adb-scrcpy',
+      '@yume-chan/fetch-scrcpy-server',
+      '@yume-chan/scrcpy',
+      '@yume-chan/scrcpy-decoder-webcodecs',
+      '@yume-chan/stream-extra',
+    ],
   },
   build: {
     target: 'es2020',

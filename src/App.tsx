@@ -1,13 +1,11 @@
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ApiOutlined,
   BugOutlined,
   CheckCircleFilled,
   CloudSyncOutlined,
   CodeOutlined,
   ControlOutlined,
-  DesktopOutlined,
   MobileOutlined,
   PlayCircleOutlined,
   RadarChartOutlined,
@@ -15,11 +13,10 @@ import {
   SendOutlined,
   StopOutlined,
   UserOutlined,
-  WifiOutlined,
 } from '@ant-design/icons';
 import { Bubble, Prompts, Sender, XProvider } from '@ant-design/x';
 import type { BubbleItemType, PromptsItemType } from '@ant-design/x';
-import { Alert, Avatar, Badge, Button, ConfigProvider, Space, Tag, Tooltip } from 'antd';
+import { Alert, Avatar, Badge, Button, ConfigProvider, Tag, Tooltip } from 'antd';
 import {
   formatAndroidCastError,
   getAndroidCastSupport,
@@ -265,18 +262,10 @@ function App() {
     },
   ];
 
-  const timeline = [
-    phaseDetail,
-    deviceInfo
-      ? `${deviceInfo.manufacturer ?? 'Android'} ${deviceInfo.model ?? deviceInfo.name}`
-      : '等待 Android USB 调试授权',
-    videoSize ? `视频流尺寸 ${videoSize.width} x ${videoSize.height}` : 'canvas 等待首帧',
-    serverLogs[0] ?? 'scrcpy 日志会显示在这里',
-  ];
-
   const connectedLabel = deviceInfo
     ? `${deviceInfo.manufacturer ?? 'Android'} ${deviceInfo.model ?? deviceInfo.name}`
     : 'Android USB';
+  const castActionLabel = session ? 'Disconnect Android' : 'Connect Android';
 
   return (
     <ConfigProvider
@@ -339,9 +328,21 @@ function App() {
                 <span className="eyebrow">Target Surface</span>
                 <h2>Android USB 投屏到浏览器</h2>
               </div>
-              <Tag icon={<CloudSyncOutlined />} color={session ? 'success' : 'default'}>
-                {phaseCopy[phase]}
-              </Tag>
+              <div className="target-actions">
+                <Tag icon={<CloudSyncOutlined />} color={session ? 'success' : 'default'}>
+                  {phaseCopy[phase]}
+                </Tag>
+                <Button
+                  type={session ? 'default' : 'primary'}
+                  danger={Boolean(session)}
+                  icon={session ? <StopOutlined /> : <PlayCircleOutlined />}
+                  disabled={!support.supported || isConnecting}
+                  loading={isConnecting}
+                  onClick={handleCastToggle}
+                >
+                  {castActionLabel}
+                </Button>
+              </div>
             </div>
 
             {castError && (
@@ -349,34 +350,15 @@ function App() {
                 className="cast-alert"
                 type="warning"
                 showIcon
-                message={castError}
+                title={castError}
+                description="WebUSB 设备选择器需要点页面里的 Connect Android 按钮触发；如果没有弹窗，请确认使用的是普通 Chrome/Edge 等 Chromium 浏览器窗口。"
                 closable
                 onClose={() => setCastError('')}
               />
             )}
 
             <div className="cast-board">
-              <div className="status-rail">
-                {checks.map((item) => (
-                  <div className="status-item" key={item.label}>
-                    <CheckCircleFilled className={item.ok ? 'ok' : 'warn'} />
-                    <div>
-                      <span>{item.label}</span>
-                      <strong>{item.value}</strong>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
               <div className="phone-stage">
-                <div className="browser-strip">
-                  <Space size={8}>
-                    <DesktopOutlined />
-                    <span>{connectedLabel}</span>
-                  </Space>
-                  <WifiOutlined />
-                </div>
-
                 <div className="phone-frame" aria-label="Projected mobile screen preview">
                   <div className="phone-top">
                     <span>
@@ -402,38 +384,44 @@ function App() {
                       <div className="cast-placeholder">
                         <MobileOutlined />
                         <strong>{phaseCopy[phase]}</strong>
-                        <p>
-                          开启 Android 开发者选项和 USB 调试，用 Chromium 浏览器打开 localhost
-                          后点击连接。
-                        </p>
+                        <p>开启 USB 调试后点击连接，手机画面会直接填满这里。</p>
                       </div>
                     )}
                   </div>
                 </div>
               </div>
 
-              <aside className="review-queue" aria-label="Review timeline">
-                <div className="queue-title">
-                  <ApiOutlined />
-                  <span>连接链路</span>
-                </div>
-                {timeline.map((item, index) => (
-                  <div className="queue-step" key={item}>
-                    <span>{String(index + 1).padStart(2, '0')}</span>
-                    <p>{item}</p>
+              <aside className="cast-side-panel" aria-label="Android cast status">
+                <div className="meta-device">
+                  <MobileOutlined />
+                  <div>
+                    <span>{connectedLabel}</span>
+                    <strong>
+                      {deviceInfo?.androidVersion
+                        ? `Android ${deviceInfo.androidVersion}`
+                        : phaseCopy[phase]}
+                    </strong>
                   </div>
-                ))}
-                <Button
-                  type={session ? 'default' : 'primary'}
-                  danger={Boolean(session)}
-                  icon={session ? <StopOutlined /> : <PlayCircleOutlined />}
-                  block
-                  disabled={!support.supported || isConnecting}
-                  loading={isConnecting}
-                  onClick={handleCastToggle}
-                >
-                  {session ? 'Disconnect Android' : 'Connect Android'}
-                </Button>
+                </div>
+
+                <div className="meta-checks">
+                  <span className="meta-label">Status</span>
+                  <div className="status-chip-list">
+                    {checks.map((item) => (
+                      <span className="status-chip" key={item.label}>
+                        <CheckCircleFilled className={item.ok ? 'ok' : 'warn'} />
+                        <span>{item.label}</span>
+                        <strong>{item.value}</strong>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="meta-log">
+                  <CloudSyncOutlined />
+                  <span>{phaseDetail}</span>
+                  <strong>{serverLogs[0] ?? 'scrcpy 日志待命'}</strong>
+                </div>
               </aside>
             </div>
           </section>

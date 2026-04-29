@@ -17,12 +17,8 @@ import {
   ScrcpyPointerId,
   clamp,
 } from '@yume-chan/scrcpy';
-import {
-  BitmapVideoFrameRenderer,
-  WebCodecsVideoDecoder,
-  WebGLVideoFrameRenderer,
-} from '@yume-chan/scrcpy-decoder-webcodecs';
-import type { VideoFrameRenderer } from '@yume-chan/scrcpy-decoder-webcodecs';
+import { WebCodecsVideoDecoder } from '@yume-chan/scrcpy-decoder-webcodecs/esm/video/decoder.js';
+import type { VideoFrameRenderer } from '@yume-chan/scrcpy-decoder-webcodecs/esm/video/render/type.js';
 import { ReadableStream, WritableStream } from '@yume-chan/stream-extra';
 import type { ReadableStream as TangoReadableStream } from '@yume-chan/stream-extra';
 
@@ -313,11 +309,54 @@ export async function startAndroidCast({
 }
 
 function createRenderer(canvas: HTMLCanvasElement): VideoFrameRenderer {
-  if (WebGLVideoFrameRenderer.isSupported) {
-    return new WebGLVideoFrameRenderer(canvas);
+  const bitmapContext = canvas.getContext('bitmaprenderer', { alpha: false });
+  if (bitmapContext) {
+    return new BitmapCanvasRenderer(canvas, bitmapContext);
   }
 
-  return new BitmapVideoFrameRenderer(canvas);
+  const canvasContext = canvas.getContext('2d', { alpha: false });
+  if (!canvasContext) {
+    throw new Error('Canvas renderer is not available.');
+  }
+
+  return new TwoDimensionalCanvasRenderer(canvas, canvasContext);
+}
+
+class BitmapCanvasRenderer implements VideoFrameRenderer {
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly context: ImageBitmapRenderingContext,
+  ) {}
+
+  setSize(width: number, height: number) {
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.canvas.width = width;
+      this.canvas.height = height;
+    }
+  }
+
+  async draw(frame: VideoFrame) {
+    const bitmap = await createImageBitmap(frame);
+    this.context.transferFromImageBitmap(bitmap);
+  }
+}
+
+class TwoDimensionalCanvasRenderer implements VideoFrameRenderer {
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly context: CanvasRenderingContext2D,
+  ) {}
+
+  setSize(width: number, height: number) {
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.canvas.width = width;
+      this.canvas.height = height;
+    }
+  }
+
+  draw(frame: VideoFrame) {
+    this.context.drawImage(frame, 0, 0, this.canvas.width, this.canvas.height);
+  }
 }
 
 async function pushScrcpyServer(adb: Adb) {
