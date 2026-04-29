@@ -25,6 +25,9 @@
 
 .assistant-pane {
   padding: 18px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .target-pane {
@@ -83,6 +86,31 @@ h2 {
   height: 100%;
   overflow: auto;
   padding-right: 4px;
+  scrollbar-gutter: stable;
+}
+
+.assistant-pane,
+.conversation-list {
+  scrollbar-color: rgba(105, 213, 171, 0.62) rgba(255, 255, 255, 0.08);
+  scrollbar-width: thin;
+}
+
+.assistant-pane::-webkit-scrollbar,
+.conversation-list::-webkit-scrollbar {
+  width: 10px;
+}
+
+.assistant-pane::-webkit-scrollbar-track,
+.conversation-list::-webkit-scrollbar-track {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.assistant-pane::-webkit-scrollbar-thumb,
+.conversation-list::-webkit-scrollbar-thumb {
+  border: 2px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  background: rgba(105, 213, 171, 0.62);
 }
 
 .conversation-list .ant-bubble-content {
@@ -416,6 +444,7 @@ h2 {
 
   .assistant-pane,
   .target-pane {
+    max-height: none;
     min-height: auto;
   }
 
