@@ -35,6 +35,9 @@ export default defineConfig({
     'process.env.APP_ENV': JSON.stringify(viteEnv.VITE_APP_ENV),
     'process.env.__DEV__': isDev,
   },
+  optimizeDeps: {
+    exclude: ['@yume-chan/fetch-scrcpy-server'],
+  },
   build: {
     target: 'es2015',
     sourcemap: mode === 'production',
