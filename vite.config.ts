@@ -39,7 +39,7 @@ export default defineConfig({
     exclude: ['@yume-chan/fetch-scrcpy-server'],
   },
   build: {
-    target: 'es2015',
+    target: 'es2020',
     sourcemap: mode === 'production',
     rollupOptions: {
       output: {
