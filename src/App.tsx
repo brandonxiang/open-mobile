@@ -1,4 +1,8 @@
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type {
+  CSSProperties,
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+} from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BugOutlined,
@@ -7,6 +11,8 @@ import {
   CodeOutlined,
   ControlOutlined,
   MobileOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
   PlayCircleOutlined,
   RadarChartOutlined,
   RobotOutlined,
@@ -93,6 +99,43 @@ const phaseCopy: Record<AndroidCastPhase, string> = {
   error: '连接失败',
 };
 
+const DEFAULT_ASSISTANT_WIDTH = 420;
+const DEFAULT_ASSISTANT_WIDTH_RATIO = 0.5;
+const MIN_ASSISTANT_WIDTH = 300;
+const ASSISTANT_WIDTH_STEP = 24;
+const MIN_TARGET_WIDTH_RATIO = 0.3;
+const RESIZER_WIDTH = 8;
+const SHELL_COLUMN_GAP = 12;
+
+function clampNumber(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
+function getShellPaneWidth(shell: HTMLElement | null) {
+  if (!shell) return 0;
+
+  const shellRect = shell.getBoundingClientRect();
+  const shellStyle = getComputedStyle(shell);
+  const shellPaddingLeft = Number.parseFloat(shellStyle.paddingLeft) || 0;
+  const shellPaddingRight = Number.parseFloat(shellStyle.paddingRight) || 0;
+  const contentWidth = shellRect.width - shellPaddingLeft - shellPaddingRight;
+  return contentWidth - RESIZER_WIDTH - SHELL_COLUMN_GAP * 2;
+}
+
+function getAssistantWidthForRatio(shell: HTMLElement | null, ratio: number) {
+  const paneWidth = getShellPaneWidth(shell);
+  if (paneWidth <= 0) return DEFAULT_ASSISTANT_WIDTH;
+
+  return Math.max(MIN_ASSISTANT_WIDTH, paneWidth * ratio);
+}
+
+function getAssistantMaxWidth(shell: HTMLElement | null) {
+  const paneWidth = getShellPaneWidth(shell);
+  if (paneWidth <= 0) return DEFAULT_ASSISTANT_WIDTH;
+
+  return Math.max(MIN_ASSISTANT_WIDTH, paneWidth * (1 - MIN_TARGET_WIDTH_RATIO));
+}
+
 function App() {
   const [messages, setMessages] = useState<ReviewMessage[]>(initialMessages);
   const [inputValue, setInputValue] = useState('');
@@ -104,6 +147,12 @@ function App() {
   const [serverLogs, setServerLogs] = useState<string[]>([]);
   const [castError, setCastError] = useState('');
   const [isConnecting, setIsConnecting] = useState(false);
+  const [assistantWidth, setAssistantWidth] = useState(DEFAULT_ASSISTANT_WIDTH);
+  const [assistantMaxWidth, setAssistantMaxWidth] = useState(DEFAULT_ASSISTANT_WIDTH);
+  const [isResizingAssistant, setIsResizingAssistant] = useState(false);
+  const [isCastSideCollapsed, setIsCastSideCollapsed] = useState(false);
+  const hasCustomizedAssistantWidthRef = useRef(false);
+  const shellRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sessionRef = useRef<AndroidCastSession | null>(null);
   const support = useMemo(() => getAndroidCastSupport(), []);
@@ -118,6 +167,30 @@ function App() {
   useEffect(() => {
     return () => {
       void sessionRef.current?.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    const syncAssistantWidthBounds = () => {
+      const nextMaxWidth = getAssistantMaxWidth(shellRef.current);
+      const nextDefaultWidth = getAssistantWidthForRatio(
+        shellRef.current,
+        DEFAULT_ASSISTANT_WIDTH_RATIO,
+      );
+      setAssistantMaxWidth(nextMaxWidth);
+      setAssistantWidth((current) =>
+        clampNumber(
+          hasCustomizedAssistantWidthRef.current ? current : nextDefaultWidth,
+          MIN_ASSISTANT_WIDTH,
+          nextMaxWidth,
+        ),
+      );
+    };
+
+    syncAssistantWidthBounds();
+    window.addEventListener('resize', syncAssistantWidthBounds);
+    return () => {
+      window.removeEventListener('resize', syncAssistantWidthBounds);
     };
   }, []);
 
@@ -239,6 +312,58 @@ function App() {
     });
   };
 
+  const updateAssistantWidthFromPointer = (clientX: number) => {
+    const shell = shellRef.current;
+    if (!shell) return;
+
+    const shellRect = shell.getBoundingClientRect();
+    const shellStyle = getComputedStyle(shell);
+    const shellPaddingLeft = Number.parseFloat(shellStyle.paddingLeft) || 0;
+    const nextWidth = clientX - shellRect.left - shellPaddingLeft;
+    setAssistantWidth(clampNumber(nextWidth, MIN_ASSISTANT_WIDTH, assistantMaxWidth));
+  };
+
+  const handleAssistantResizeStart = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    hasCustomizedAssistantWidthRef.current = true;
+    setIsResizingAssistant(true);
+    updateAssistantWidthFromPointer(event.clientX);
+  };
+
+  const handleAssistantResizeMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!isResizingAssistant) return;
+    updateAssistantWidthFromPointer(event.clientX);
+  };
+
+  const handleAssistantResizeEnd = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    setIsResizingAssistant(false);
+  };
+
+  const handleAssistantResizeKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      hasCustomizedAssistantWidthRef.current = true;
+      const direction = event.key === 'ArrowLeft' ? -1 : 1;
+      setAssistantWidth((current) =>
+        clampNumber(
+          current + direction * ASSISTANT_WIDTH_STEP,
+          MIN_ASSISTANT_WIDTH,
+          assistantMaxWidth,
+        ),
+      );
+    }
+
+    if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      hasCustomizedAssistantWidthRef.current = true;
+      setAssistantWidth(event.key === 'Home' ? MIN_ASSISTANT_WIDTH : assistantMaxWidth);
+    }
+  };
+
   const checks = [
     {
       label: 'WebUSB',
@@ -266,6 +391,19 @@ function App() {
     ? `${deviceInfo.manufacturer ?? 'Android'} ${deviceInfo.model ?? deviceInfo.name}`
     : 'Android USB';
   const castActionLabel = session ? 'Disconnect Android' : 'Connect Android';
+  const shellStyle = {
+    '--assistant-width': `${assistantWidth}px`,
+  } as CSSProperties;
+  const resetAssistantWidth = () => {
+    const nextMaxWidth = getAssistantMaxWidth(shellRef.current);
+    const nextDefaultWidth = getAssistantWidthForRatio(
+      shellRef.current,
+      DEFAULT_ASSISTANT_WIDTH_RATIO,
+    );
+    hasCustomizedAssistantWidthRef.current = false;
+    setAssistantMaxWidth(nextMaxWidth);
+    setAssistantWidth(clampNumber(nextDefaultWidth, MIN_ASSISTANT_WIDTH, nextMaxWidth));
+  };
 
   return (
     <ConfigProvider
@@ -279,7 +417,11 @@ function App() {
       }}
     >
       <XProvider>
-        <main className="review-shell">
+        <main
+          ref={shellRef}
+          className={`review-shell${isResizingAssistant ? ' is-resizing' : ''}`}
+          style={shellStyle}
+        >
           <section className="assistant-pane" aria-label="AI review conversation">
             <div className="pane-header">
               <div>
@@ -322,6 +464,23 @@ function App() {
             />
           </section>
 
+          <button
+            type="button"
+            role="separator"
+            className={`conversation-resizer${isResizingAssistant ? ' is-dragging' : ''}`}
+            aria-label="调整左侧对话栏宽度"
+            aria-orientation="vertical"
+            aria-valuemin={MIN_ASSISTANT_WIDTH}
+            aria-valuemax={Math.round(assistantMaxWidth)}
+            aria-valuenow={assistantWidth}
+            onDoubleClick={resetAssistantWidth}
+            onKeyDown={handleAssistantResizeKeyDown}
+            onPointerCancel={handleAssistantResizeEnd}
+            onPointerDown={handleAssistantResizeStart}
+            onPointerMove={handleAssistantResizeMove}
+            onPointerUp={handleAssistantResizeEnd}
+          />
+
           <section className="target-pane" aria-label="Connected phone browser projection">
             <div className="target-header">
               <div>
@@ -357,7 +516,7 @@ function App() {
               />
             )}
 
-            <div className="cast-board">
+            <div className={`cast-board${isCastSideCollapsed ? ' is-side-collapsed' : ''}`}>
               <div className="phone-stage">
                 <div className="phone-frame" aria-label="Projected mobile screen preview">
                   <div className="phone-top">
@@ -391,36 +550,56 @@ function App() {
                 </div>
               </div>
 
-              <aside className="cast-side-panel" aria-label="Android cast status">
-                <div className="meta-device">
-                  <MobileOutlined />
-                  <div>
-                    <span>{connectedLabel}</span>
-                    <strong>
-                      {deviceInfo?.androidVersion
-                        ? `Android ${deviceInfo.androidVersion}`
-                        : phaseCopy[phase]}
-                    </strong>
-                  </div>
+              <aside
+                className={`cast-side-panel${isCastSideCollapsed ? ' is-collapsed' : ''}`}
+                aria-label="Android cast status"
+              >
+                <div className="side-panel-head">
+                  {!isCastSideCollapsed && <span className="side-panel-title">Info</span>}
+                  <Tooltip title={isCastSideCollapsed ? '展开信息栏' : '折叠信息栏'}>
+                    <button
+                      type="button"
+                      className="side-panel-toggle"
+                      aria-expanded={!isCastSideCollapsed}
+                      aria-label={isCastSideCollapsed ? '展开手机信息栏' : '折叠手机信息栏'}
+                      onClick={() => setIsCastSideCollapsed((current) => !current)}
+                    >
+                      {isCastSideCollapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+                    </button>
+                  </Tooltip>
                 </div>
 
-                <div className="meta-checks">
-                  <span className="meta-label">Status</span>
-                  <div className="status-chip-list">
-                    {checks.map((item) => (
-                      <span className="status-chip" key={item.label}>
-                        <CheckCircleFilled className={item.ok ? 'ok' : 'warn'} />
-                        <span>{item.label}</span>
-                        <strong>{item.value}</strong>
-                      </span>
-                    ))}
+                <div className="side-panel-content" hidden={isCastSideCollapsed}>
+                  <div className="meta-device">
+                    <MobileOutlined />
+                    <div>
+                      <span>{connectedLabel}</span>
+                      <strong>
+                        {deviceInfo?.androidVersion
+                          ? `Android ${deviceInfo.androidVersion}`
+                          : phaseCopy[phase]}
+                      </strong>
+                    </div>
                   </div>
-                </div>
 
-                <div className="meta-log">
-                  <CloudSyncOutlined />
-                  <span>{phaseDetail}</span>
-                  <strong>{serverLogs[0] ?? 'scrcpy 日志待命'}</strong>
+                  <div className="meta-checks">
+                    <span className="meta-label">Status</span>
+                    <div className="status-chip-list">
+                      {checks.map((item) => (
+                        <span className="status-chip" key={item.label}>
+                          <CheckCircleFilled className={item.ok ? 'ok' : 'warn'} />
+                          <span>{item.label}</span>
+                          <strong>{item.value}</strong>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="meta-log">
+                    <CloudSyncOutlined />
+                    <span>{phaseDetail}</span>
+                    <strong>{serverLogs[0] ?? 'scrcpy 日志待命'}</strong>
+                  </div>
                 </div>
               </aside>
             </div>

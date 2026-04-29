@@ -1,11 +1,18 @@
 .review-shell {
+  --assistant-width: 420px;
+
   min-height: 100vh;
   display: grid;
-  grid-template-columns: minmax(360px, 0.9fr) minmax(520px, 1.1fr);
-  gap: 16px;
+  grid-template-columns: minmax(300px, var(--assistant-width)) 8px minmax(0, 1fr);
+  gap: 12px;
   padding: 16px;
   color: rgba(247, 250, 248, 0.9);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0)), #08090a;
+}
+
+.review-shell.is-resizing {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .assistant-pane,
@@ -22,13 +29,52 @@
 }
 
 .assistant-pane {
+  grid-column: 1;
   padding: 18px;
   max-height: calc(100vh - 32px);
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
 
+.conversation-resizer {
+  grid-column: 2;
+  width: 8px;
+  min-width: 8px;
+  align-self: stretch;
+  position: relative;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.conversation-resizer::before {
+  content: '';
+  position: absolute;
+  inset: 14px 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  transition:
+    background-color 140ms ease,
+    box-shadow 140ms ease,
+    transform 140ms ease;
+}
+
+.conversation-resizer:hover::before,
+.conversation-resizer:focus-visible::before,
+.conversation-resizer.is-dragging::before {
+  background: #69d5ab;
+  box-shadow: 0 0 0 3px rgba(105, 213, 171, 0.12);
+  transform: scaleX(1.35);
+}
+
+.conversation-resizer:focus-visible {
+  outline: none;
+}
+
 .target-pane {
+  grid-column: 3;
   gap: 10px;
   padding: 12px;
   border-radius: 10px;
@@ -205,6 +251,10 @@ h2 {
   transform: scale(0.96);
 }
 
+.side-panel-toggle:active {
+  transform: scale(0.96);
+}
+
 .review-sender {
   margin-top: 14px;
   background: #f7faf8;
@@ -218,6 +268,10 @@ h2 {
   gap: 12px;
 }
 
+.cast-board.is-side-collapsed {
+  grid-template-columns: minmax(0, 1fr) 42px;
+}
+
 .cast-side-panel {
   min-width: 0;
   min-height: 0;
@@ -227,6 +281,64 @@ h2 {
   padding: 4px 0 4px 12px;
   color: rgba(247, 250, 248, 0.78);
   border-left: 1px solid rgba(255, 255, 255, 0.055);
+}
+
+.cast-side-panel.is-collapsed {
+  align-items: center;
+  gap: 0;
+  padding-left: 8px;
+}
+
+.side-panel-head {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.side-panel-title {
+  color: rgba(247, 250, 248, 0.78);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.side-panel-toggle {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  color: rgba(247, 250, 248, 0.74);
+  background: rgba(255, 255, 255, 0.055);
+  cursor: pointer;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.side-panel-toggle:hover,
+.side-panel-toggle:focus-visible {
+  color: #69d5ab;
+  background: rgba(105, 213, 171, 0.12);
+  outline: none;
+}
+
+.side-panel-content {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.side-panel-content[hidden] {
+  display: none;
 }
 
 .meta-device,
@@ -540,8 +652,13 @@ h2 {
     grid-template-columns: 1fr;
   }
 
+  .conversation-resizer {
+    display: none;
+  }
+
   .assistant-pane,
   .target-pane {
+    grid-column: auto;
     max-height: none;
     min-height: auto;
   }
@@ -554,6 +671,10 @@ h2 {
 @media (max-width: 1360px) {
   .cast-board {
     grid-template-columns: minmax(0, 1fr) 178px;
+  }
+
+  .cast-board.is-side-collapsed {
+    grid-template-columns: minmax(0, 1fr) 42px;
   }
 
   .status-chip strong,
@@ -583,11 +704,20 @@ h2 {
     grid-template-columns: 1fr;
   }
 
+  .cast-board.is-side-collapsed {
+    grid-template-columns: 1fr;
+  }
+
   .cast-side-panel {
     order: -1;
     padding: 0 0 10px;
     border-left: 0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+  }
+
+  .cast-side-panel.is-collapsed {
+    align-items: flex-end;
+    padding-bottom: 8px;
   }
 
   .status-chip-list {
