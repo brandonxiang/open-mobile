@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ApiOutlined,
-  ArrowRightOutlined,
   BugOutlined,
   CheckCircleFilled,
   CloudSyncOutlined,
@@ -13,12 +13,24 @@ import {
   RadarChartOutlined,
   RobotOutlined,
   SendOutlined,
+  StopOutlined,
   UserOutlined,
   WifiOutlined,
 } from '@ant-design/icons';
 import { Bubble, Prompts, Sender, XProvider } from '@ant-design/x';
 import type { BubbleItemType, PromptsItemType } from '@ant-design/x';
-import { Avatar, Badge, Button, ConfigProvider, Progress, Space, Tag, Tooltip } from 'antd';
+import { Alert, Avatar, Badge, Button, ConfigProvider, Space, Tag, Tooltip } from 'antd';
+import {
+  formatAndroidCastError,
+  getAndroidCastSupport,
+  startAndroidCast,
+} from '@/services/androidCast';
+import type {
+  AndroidCastDeviceInfo,
+  AndroidCastPhase,
+  AndroidCastSession,
+  AndroidCastVideoSize,
+} from '@/services/androidCast';
 import './App.scss';
 
 type ReviewMessage = BubbleItemType & {
@@ -37,7 +49,7 @@ const initialMessages: ReviewMessage[] = [
     key: 'intro',
     role: 'ai',
     content:
-      '已检测到 iPhone 15 Pro 通过 USB 连接。右侧是浏览器内投屏目标界面，我会持续检查视觉状态、控件可点击性和控制台异常。',
+      '先连接一台开启 USB 调试的 Android 手机。右侧会把真实屏幕投到浏览器 canvas，我会持续检查视觉状态、控件可点击性和控制台异常。',
   },
   {
     key: 'user-goal',
@@ -73,23 +85,44 @@ const prompts: PromptsItemType[] = [
   },
 ];
 
-const checks = [
-  { label: 'USB bridge', value: 'stable', ok: true },
-  { label: 'Screen stream', value: '60 fps', ok: true },
-  { label: 'DOM probe', value: 'attached', ok: true },
-  { label: 'Console', value: '1 warning', ok: false },
-];
-
-const timeline = [
-  '设备握手完成',
-  '镜像流进入浏览器',
-  '目标页面识别完成',
-  '等待下一条审查指令',
-];
+const phaseCopy: Record<AndroidCastPhase, string> = {
+  idle: '等待连接',
+  unsupported: '环境不支持',
+  'selecting-device': '选择设备中',
+  authenticating: '等待授权',
+  'pushing-server': '推送服务端',
+  'starting-stream': '启动视频流',
+  streaming: '投屏中',
+  error: '连接失败',
+};
 
 function App() {
   const [messages, setMessages] = useState<ReviewMessage[]>(initialMessages);
   const [inputValue, setInputValue] = useState('');
+  const [phase, setPhase] = useState<AndroidCastPhase>('idle');
+  const [phaseDetail, setPhaseDetail] = useState('准备连接 Android 设备');
+  const [session, setSession] = useState<AndroidCastSession>();
+  const [deviceInfo, setDeviceInfo] = useState<AndroidCastDeviceInfo>();
+  const [videoSize, setVideoSize] = useState<AndroidCastVideoSize>();
+  const [serverLogs, setServerLogs] = useState<string[]>([]);
+  const [castError, setCastError] = useState('');
+  const [isConnecting, setIsConnecting] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const sessionRef = useRef<AndroidCastSession | null>(null);
+  const support = useMemo(() => getAndroidCastSupport(), []);
+
+  useEffect(() => {
+    if (!support.supported) {
+      setPhase('unsupported');
+      setPhaseDetail(support.reason ?? '当前浏览器环境不支持 Android 投屏。');
+    }
+  }, [support.reason, support.supported]);
+
+  useEffect(() => {
+    return () => {
+      void sessionRef.current?.close();
+    };
+  }, []);
 
   const bubbleRoles = useMemo(
     () => ({
@@ -144,8 +177,106 @@ function App() {
   };
 
   const handlePromptClick = ({ data }: { data: PromptsItemType }) => {
-    submitMessage(promptCopy[data.key] ?? String(data.label ?? '开始审查'));
+    submitMessage(
+      promptCopy[data.key] ?? (typeof data.label === 'string' ? data.label : '开始审查'),
+    );
   };
+
+  const updatePhase = (nextPhase: AndroidCastPhase, detail?: string) => {
+    setPhase(nextPhase);
+    setPhaseDetail(detail ?? phaseCopy[nextPhase]);
+  };
+
+  const handleCastToggle = async () => {
+    if (sessionRef.current) {
+      const activeSession = sessionRef.current;
+      sessionRef.current = null;
+      setSession(undefined);
+      setDeviceInfo(undefined);
+      setVideoSize(undefined);
+      updatePhase('idle', '已断开 Android 投屏');
+      await activeSession.close();
+      return;
+    }
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    setIsConnecting(true);
+    setCastError('');
+    setServerLogs([]);
+
+    try {
+      const nextSession = await startAndroidCast({
+        canvas,
+        onPhaseChange: updatePhase,
+        onVideoSizeChange: setVideoSize,
+        onServerLog: (line) => {
+          setServerLogs((current) => [line, ...current].slice(0, 4));
+        },
+      });
+
+      sessionRef.current = nextSession;
+      setSession(nextSession);
+      setDeviceInfo(nextSession.device);
+      setVideoSize(nextSession.videoSize);
+    } catch (error) {
+      const message = formatAndroidCastError(error);
+      setCastError(message);
+      updatePhase('error', message);
+    } finally {
+      setIsConnecting(false);
+    }
+  };
+
+  const handlePointer = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const activeSession = sessionRef.current;
+    if (!activeSession) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    void activeSession.injectPointerEvent(event.nativeEvent, event.currentTarget).catch((error) => {
+      const message = formatAndroidCastError(error);
+      setCastError(message);
+      setServerLogs((current) => [message, ...current].slice(0, 4));
+    });
+  };
+
+  const checks = [
+    {
+      label: 'WebUSB',
+      value: support.webUsb ? 'ready' : 'missing',
+      ok: support.webUsb,
+    },
+    {
+      label: 'ADB bridge',
+      value: session ? 'authorized' : phaseCopy[phase],
+      ok: Boolean(session),
+    },
+    {
+      label: 'Screen stream',
+      value: videoSize ? `${videoSize.width}x${videoSize.height}` : 'waiting',
+      ok: phase === 'streaming',
+    },
+    {
+      label: 'WebCodecs',
+      value: support.webCodecs ? 'enabled' : 'missing',
+      ok: support.webCodecs,
+    },
+  ];
+
+  const timeline = [
+    phaseDetail,
+    deviceInfo
+      ? `${deviceInfo.manufacturer ?? 'Android'} ${deviceInfo.model ?? deviceInfo.name}`
+      : '等待 Android USB 调试授权',
+    videoSize ? `视频流尺寸 ${videoSize.width} x ${videoSize.height}` : 'canvas 等待首帧',
+    serverLogs[0] ?? 'scrcpy 日志会显示在这里',
+  ];
+
+  const connectedLabel = deviceInfo
+    ? `${deviceInfo.manufacturer ?? 'Android'} ${deviceInfo.model ?? deviceInfo.name}`
+    : 'Android USB';
 
   return (
     <ConfigProvider
@@ -206,12 +337,23 @@ function App() {
             <div className="target-header">
               <div>
                 <span className="eyebrow">Target Surface</span>
-                <h2>USB 手机投屏到浏览器</h2>
+                <h2>Android USB 投屏到浏览器</h2>
               </div>
-              <Tag icon={<CloudSyncOutlined />} color="success">
-                Connected
+              <Tag icon={<CloudSyncOutlined />} color={session ? 'success' : 'default'}>
+                {phaseCopy[phase]}
               </Tag>
             </div>
+
+            {castError && (
+              <Alert
+                className="cast-alert"
+                type="warning"
+                showIcon
+                message={castError}
+                closable
+                onClose={() => setCastError('')}
+              />
+            )}
 
             <div className="cast-board">
               <div className="status-rail">
@@ -230,48 +372,42 @@ function App() {
                 <div className="browser-strip">
                   <Space size={8}>
                     <DesktopOutlined />
-                    <span>localhost:5173/device/iphone-15-pro</span>
+                    <span>{connectedLabel}</span>
                   </Space>
                   <WifiOutlined />
                 </div>
 
                 <div className="phone-frame" aria-label="Projected mobile screen preview">
                   <div className="phone-top">
-                    <span>9:41</span>
+                    <span>
+                      {deviceInfo?.androidVersion
+                        ? `Android ${deviceInfo.androidVersion}`
+                        : 'Android'}
+                    </span>
                     <span className="camera-pill" />
-                    <span>5G</span>
+                    <span>USB</span>
                   </div>
 
                   <div className="mobile-screen">
-                    <div className="app-title-row">
-                      <MobileOutlined />
-                      <div>
-                        <span>Order Detail</span>
-                        <strong>#A91-2478</strong>
+                    <canvas
+                      ref={canvasRef}
+                      className="cast-canvas"
+                      aria-label="Android live screen"
+                      onPointerCancel={handlePointer}
+                      onPointerDown={handlePointer}
+                      onPointerMove={handlePointer}
+                      onPointerUp={handlePointer}
+                    />
+                    {!session && (
+                      <div className="cast-placeholder">
+                        <MobileOutlined />
+                        <strong>{phaseCopy[phase]}</strong>
+                        <p>
+                          开启 Android 开发者选项和 USB 调试，用 Chromium 浏览器打开 localhost
+                          后点击连接。
+                        </p>
                       </div>
-                    </div>
-
-                    <div className="health-card">
-                      <span>AI confidence</span>
-                      <Progress percent={86} showInfo={false} strokeColor="#69d5ab" />
-                      <strong>Ready for focused review</strong>
-                    </div>
-
-                    <div className="mobile-section">
-                      <span>Shipping status</span>
-                      <strong>Arriving tomorrow</strong>
-                      <p>Address block wraps correctly at 390px, but helper copy is close to the CTA.</p>
-                    </div>
-
-                    <div className="mobile-grid">
-                      <button type="button">Receipt</button>
-                      <button type="button">Refund</button>
-                    </div>
-
-                    <button className="primary-mobile-action" type="button">
-                      Continue review
-                      <ArrowRightOutlined />
-                    </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -287,8 +423,16 @@ function App() {
                     <p>{item}</p>
                   </div>
                 ))}
-                <Button type="primary" icon={<PlayCircleOutlined />} block>
-                  Run next probe
+                <Button
+                  type={session ? 'default' : 'primary'}
+                  danger={Boolean(session)}
+                  icon={session ? <StopOutlined /> : <PlayCircleOutlined />}
+                  block
+                  disabled={!support.supported || isConnecting}
+                  loading={isConnecting}
+                  onClick={handleCastToggle}
+                >
+                  {session ? 'Disconnect Android' : 'Connect Android'}
                 </Button>
               </aside>
             </div>
