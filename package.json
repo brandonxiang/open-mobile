@@ -1,10 +1,13 @@
 {
-  "name": "agent-app-reviewer",
+  "name": "openmobile",
   "version": "1.0.0",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vp dev",
     "start": "vp dev",
     "build": "vp build",
+    "electron:dev": "concurrently -k \"vp dev --host 127.0.0.1 --port 5175 --strictPort\" \"wait-on http://127.0.0.1:5175 && ELECTRON_RENDERER_URL=http://127.0.0.1:5175 electron .\"",
+    "electron:preview": "vp build && electron .",
     "prepare": "vp config",
     "check": "vp check",
     "ts-check": "tsc --noEmit",
@@ -38,13 +41,16 @@
     "@types/w3c-web-usb": "^1.0.14",
     "@vitejs/plugin-react": "^6.0.1",
     "@yume-chan/fetch-scrcpy-server": "^1.0.0",
+    "concurrently": "^9.2.1",
+    "electron": "^42.1.0",
     "globals": "^17.5.0",
     "jsdom": "^28.1.0",
     "sass": "^1.99.0",
     "typescript": "^5.9.3",
     "vite": "npm:@voidzero-dev/vite-plus-core@latest",
     "vite-plugin-html": "^3.2.2",
-    "vite-plus": "latest"
+    "vite-plus": "latest",
+    "wait-on": "^9.0.10"
   },
   "packageManager": "pnpm@10.17.1"
 }

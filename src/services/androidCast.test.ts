@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { AdbScrcpyExitedError } from '@yume-chan/adb-scrcpy';
+import { AdbDaemonWebUsbDevice } from '@yume-chan/adb-daemon-webusb';
 import { formatAndroidCastError, getAndroidCastSupport, mapPointerToVideo } from './androidCast';
 
 describe('androidCast', () => {
@@ -34,6 +35,10 @@ describe('androidCast', () => {
 
     expect(formatAndroidCastError(new AdbScrcpyExitedError(['boom']))).toContain(
       'scrcpy server 启动失败',
+    );
+
+    expect(formatAndroidCastError(new AdbDaemonWebUsbDevice.DeviceBusyError())).toContain(
+      'adb kill-server',
     );
   });
 

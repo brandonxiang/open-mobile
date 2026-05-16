@@ -5,7 +5,7 @@ import {
   AdbScrcpyExitedError,
   AdbScrcpyOptions3_3_3,
 } from '@yume-chan/adb-scrcpy';
-import { AdbDaemonWebUsbDeviceManager } from '@yume-chan/adb-daemon-webusb';
+import { AdbDaemonWebUsbDevice, AdbDaemonWebUsbDeviceManager } from '@yume-chan/adb-daemon-webusb';
 import {
   BIN as SCRCPY_SERVER_BIN,
   VERSION as SCRCPY_SERVER_VERSION,
@@ -68,7 +68,7 @@ export interface StartAndroidCastOptions {
   onServerLog?: (line: string) => void;
 }
 
-const ADB_KEY_NAME = 'Agent App Reviewer';
+const ADB_KEY_NAME = 'OpenMobile';
 const POINTER_BUTTONS = [
   AndroidMotionEventButton.Primary,
   AndroidMotionEventButton.Tertiary,
@@ -160,8 +160,8 @@ export function formatAndroidCastError(error: unknown) {
     return '没有选择 Android 设备。';
   }
 
-  if (error instanceof Error && error.name === 'DeviceBusyError') {
-    return 'ADB USB 接口被其他程序占用。请先关闭 Android Studio、adb server 或其他投屏工具后重试。';
+  if (isDeviceBusyError(error)) {
+    return 'ADB USB 接口被其他程序占用。请先运行 adb kill-server，或关闭 Android Studio、其他投屏工具后重试。';
   }
 
   if (error instanceof Error) {
@@ -169,6 +169,19 @@ export function formatAndroidCastError(error: unknown) {
   }
 
   return 'Android 投屏启动失败。';
+}
+
+function isDeviceBusyError(error: unknown) {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  return (
+    error instanceof AdbDaemonWebUsbDevice.DeviceBusyError ||
+    error.name === 'DeviceBusyError' ||
+    error.constructor.name === 'DeviceBusyError' ||
+    /already in use|already in used|claiminterface/i.test(error.message)
+  );
 }
 
 export async function startAndroidCast({

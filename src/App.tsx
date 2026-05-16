@@ -425,8 +425,8 @@ function App() {
           <section className="assistant-pane" aria-label="AI review conversation">
             <div className="pane-header">
               <div>
-                <span className="eyebrow">Agent App Reviewer</span>
-                <h1>助手式移动端审查台</h1>
+                <span className="eyebrow">OpenMobile</span>
+                <h1>移动端实时审查台</h1>
               </div>
               <Badge status="processing" text="Live session" />
             </div>
@@ -485,7 +485,7 @@ function App() {
             <div className="target-header">
               <div>
                 <span className="eyebrow">Target Surface</span>
-                <h2>Android USB 投屏到浏览器</h2>
+                <h2>OpenMobile Android 投屏</h2>
               </div>
               <div className="target-actions">
                 <Tag icon={<CloudSyncOutlined />} color={session ? 'success' : 'default'}>
