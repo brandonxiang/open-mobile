@@ -8,10 +8,10 @@
 - [x] Add `src/agent/types.ts` with message, run, observation, approval, and tool result types.
 - [x] Add `src/agent/tools.ts` with tap, long press, swipe, type text, key press, wait, screenshot, and app launch/focus command definitions.
 - [x] Add unit tests for tool payload validation.
-- [ ] Add `src/services/phoneControl.ts` as a high-level command adapter over the existing Android cast session.
-- [ ] Add unit tests for coordinate mapping, disconnected sessions, and command result formatting.
-- [ ] Run `vp check`.
-- [ ] Run `vp test`.
+- [x] Add `src/services/phoneControl.ts` as a high-level command adapter over the existing Android cast session.
+- [x] Add unit tests for coordinate mapping, disconnected sessions, and command result formatting.
+- [x] Run `vp check`.
+- [x] Run `vp test`.
 
 ## Milestone 2: Mock Agent Loop
 

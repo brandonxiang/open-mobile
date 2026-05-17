@@ -4,6 +4,8 @@ export const phoneToolNames = [
   'swipe',
   'typeText',
   'keyPress',
+  'pressBack',
+  'pressHome',
   'wait',
   'screenshot',
   'launchApp',
@@ -60,6 +62,18 @@ export interface KeyPressToolCall {
   };
 }
 
+export interface PressBackToolCall {
+  id: string;
+  name: 'pressBack';
+  arguments: Record<string, never>;
+}
+
+export interface PressHomeToolCall {
+  id: string;
+  name: 'pressHome';
+  arguments: Record<string, never>;
+}
+
 export interface WaitToolCall {
   id: string;
   name: 'wait';
@@ -97,6 +111,8 @@ export type PhoneToolCall =
   | SwipeToolCall
   | TypeTextToolCall
   | KeyPressToolCall
+  | PressBackToolCall
+  | PressHomeToolCall
   | WaitToolCall
   | ScreenshotToolCall
   | LaunchAppToolCall
@@ -159,6 +175,18 @@ export function validatePhoneToolCall(input: ToolInput): PhoneToolCall {
         arguments: {
           key: readPhoneKey(args.key),
         },
+      };
+    case 'pressBack':
+      return {
+        id,
+        name: input.name,
+        arguments: {},
+      };
+    case 'pressHome':
+      return {
+        id,
+        name: input.name,
+        arguments: {},
       };
     case 'wait':
       return {

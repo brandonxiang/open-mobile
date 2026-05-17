@@ -14,10 +14,12 @@ describe('agent tool contracts', () => {
       },
       { id: 'tool-4', name: 'typeText', arguments: { text: 'hello mobile' } },
       { id: 'tool-5', name: 'keyPress', arguments: { key: 'back' } },
-      { id: 'tool-6', name: 'wait', arguments: { durationMs: 1000 } },
-      { id: 'tool-7', name: 'screenshot', arguments: {} },
-      { id: 'tool-8', name: 'launchApp', arguments: { packageName: 'com.example.app' } },
-      { id: 'tool-9', name: 'focusApp', arguments: { packageName: 'com.example.app' } },
+      { id: 'tool-6', name: 'pressBack', arguments: {} },
+      { id: 'tool-7', name: 'pressHome', arguments: {} },
+      { id: 'tool-8', name: 'wait', arguments: { durationMs: 1000 } },
+      { id: 'tool-9', name: 'screenshot', arguments: {} },
+      { id: 'tool-10', name: 'launchApp', arguments: { packageName: 'com.example.app' } },
+      { id: 'tool-11', name: 'focusApp', arguments: { packageName: 'com.example.app' } },
     ] as const;
 
     expect(phoneToolNames).toEqual([
@@ -26,6 +28,8 @@ describe('agent tool contracts', () => {
       'swipe',
       'typeText',
       'keyPress',
+      'pressBack',
+      'pressHome',
       'wait',
       'screenshot',
       'launchApp',
