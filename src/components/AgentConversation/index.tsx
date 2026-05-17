@@ -1,1 +1,119 @@
-@-
+import { useMemo } from 'react';
+import {
+  BugOutlined,
+  CodeOutlined,
+  ControlOutlined,
+  RadarChartOutlined,
+  RobotOutlined,
+  SendOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
+import { Bubble, Prompts, Sender } from '@ant-design/x';
+import type { BubbleItemType, PromptsItemType } from '@ant-design/x';
+import { Avatar, Badge, Tooltip } from 'antd';
+
+export type ReviewMessage = BubbleItemType & {
+  key: string;
+  role: 'ai' | 'user';
+};
+
+export interface AgentConversationProps {
+  messages: ReviewMessage[];
+  inputValue: string;
+  onInputChange: (value: string) => void;
+  onPromptClick: (event: { data: PromptsItemType }) => void;
+  onSubmit: (value: string) => void;
+}
+
+const prompts: PromptsItemType[] = [
+  {
+    key: 'inspect',
+    icon: <RadarChartOutlined />,
+    label: '开始页面巡检',
+    description: '布局、可访问性、控制台',
+  },
+  {
+    key: 'issue',
+    icon: <BugOutlined />,
+    label: '提炼高风险问题',
+    description: '按影响程度排序',
+  },
+  {
+    key: 'action',
+    icon: <CodeOutlined />,
+    label: '生成修复建议',
+    description: '形成可执行任务',
+  },
+];
+
+export function AgentConversation({
+  messages,
+  inputValue,
+  onInputChange,
+  onPromptClick,
+  onSubmit,
+}: AgentConversationProps) {
+  const bubbleRoles = useMemo(
+    () => ({
+      ai: {
+        placement: 'start' as const,
+        variant: 'shadow' as const,
+        shape: 'corner' as const,
+        avatar: (
+          <Avatar
+            className="agent-avatar"
+            icon={<RobotOutlined />}
+            style={{ backgroundColor: '#69d5ab', color: '#07120f' }}
+          />
+        ),
+      },
+      user: {
+        placement: 'end' as const,
+        variant: 'filled' as const,
+        shape: 'corner' as const,
+        avatar: (
+          <Avatar
+            className="user-avatar"
+            icon={<UserOutlined />}
+            style={{ backgroundColor: '#f0b35b', color: '#1f1304' }}
+          />
+        ),
+      },
+    }),
+    [],
+  );
+
+  return (
+    <section className="assistant-pane" aria-label="AI review conversation">
+      <div className="pane-header">
+        <div>
+          <span className="eyebrow">OpenMobile</span>
+          <h1>移动端实时审查台</h1>
+        </div>
+        <Badge status="processing" text="Live session" />
+      </div>
+
+      <div className="conversation-frame">
+        <Bubble.List className="conversation-list" items={messages} role={bubbleRoles} autoScroll />
+      </div>
+
+      <Prompts className="prompt-strip" items={prompts} onItemClick={onPromptClick} wrap />
+
+      <Sender
+        className="review-sender"
+        value={inputValue}
+        placeholder="输入审查目标，例如：检查支付页按钮和错误态"
+        submitType="enter"
+        onChange={onInputChange}
+        onSubmit={onSubmit}
+        prefix={<ControlOutlined />}
+        suffix={
+          <Tooltip title="发送给审查助手">
+            <SendOutlined />
+          </Tooltip>
+        }
+        autoSize={{ minRows: 2, maxRows: 4 }}
+      />
+    </section>
+  );
+}
