@@ -5,9 +5,9 @@
 - [x] Extract `AgentConversation` from `src/App.tsx`.
 - [x] Extract `PhoneStage` from `src/App.tsx`.
 - [x] Keep resize, prompt shortcuts, sender, Android connect/disconnect, side panel collapse, and direct pointer forwarding working after extraction.
-- [ ] Add `src/agent/types.ts` with message, run, observation, approval, and tool result types.
-- [ ] Add `src/agent/tools.ts` with tap, long press, swipe, type text, key press, wait, screenshot, and app launch/focus command definitions.
-- [ ] Add unit tests for tool payload validation.
+- [x] Add `src/agent/types.ts` with message, run, observation, approval, and tool result types.
+- [x] Add `src/agent/tools.ts` with tap, long press, swipe, type text, key press, wait, screenshot, and app launch/focus command definitions.
+- [x] Add unit tests for tool payload validation.
 - [ ] Add `src/services/phoneControl.ts` as a high-level command adapter over the existing Android cast session.
 - [ ] Add unit tests for coordinate mapping, disconnected sessions, and command result formatting.
 - [ ] Run `vp check`.
