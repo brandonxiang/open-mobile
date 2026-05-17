@@ -9,7 +9,7 @@ import type { PromptsItemType } from '@ant-design/x';
 import { ConfigProvider } from 'antd';
 import type { AgentMessage } from '@/agent/types';
 import { captureAgentObservation } from '@/agent/observations';
-import { createMockAgentProvider } from '@/agent/providers/mock';
+import { createCommandAgentProvider } from '@/agent/providers/command';
 import { AgentConversation } from '@/components/AgentConversation';
 import type { ReviewMessage } from '@/components/AgentConversation';
 import { PhoneStage, phaseCopy } from '@/components/PhoneStage';
@@ -136,18 +136,7 @@ function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sessionRef = useRef<AndroidCastSession | null>(null);
   const support = useMemo(() => getAndroidCastSupport(), []);
-  const mockAgentProvider = useMemo(
-    () =>
-      createMockAgentProvider([
-        { type: 'text', content: '我会先把你的目标拆成一个可执行检查点。' },
-        {
-          type: 'tool-call',
-          toolCall: { id: 'mock-tap', name: 'tap', arguments: { x: 0.5, y: 0.5 } },
-        },
-        { type: 'text', content: '这一步完成后，我会根据结果继续整理下一步建议。' },
-      ]),
-    [],
-  );
+  const commandAgentProvider = useMemo(() => createCommandAgentProvider(), []);
   const executeAgentTool = useCallback(
     (toolCall: Parameters<typeof executePhoneToolCall>[0]) =>
       executePhoneToolCall(toolCall, {
@@ -168,7 +157,7 @@ function App() {
     [deviceInfo, serverLogs, videoSize],
   );
   const agentRun = useAgentRun({
-    provider: mockAgentProvider,
+    provider: commandAgentProvider,
     executeTool: executeAgentTool,
     getObservation: getAgentObservation,
   });

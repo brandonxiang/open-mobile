@@ -48,36 +48,80 @@ export async function executePhoneToolCall(
         summary: `Waited ${call.arguments.durationMs}ms`,
       };
     case 'typeText':
-      return unsupported(
-        call.name,
-        'Text entry is not implemented for the active phone control channel.',
-      );
+      return executeTypeText(call, options);
     case 'keyPress':
-      return unsupported(
-        call.name,
-        `Key press "${call.arguments.key}" is not implemented for the active phone control channel.`,
-      );
+      return executeKeyPress(call.arguments.key, options);
     case 'pressBack':
-      return unsupported(
-        call.name,
-        'Back navigation is not implemented for the active phone control channel.',
-      );
+      return executeKeyPress('back', options);
     case 'pressHome':
-      return unsupported(
-        call.name,
-        'Home navigation is not implemented for the active phone control channel.',
-      );
+      return executeKeyPress('home', options);
     case 'screenshot':
-      return unsupported(
-        call.name,
-        'Screenshot capture is not implemented for the active phone control channel.',
-      );
+      return executeScreenshot(options);
     case 'launchApp':
     case 'focusApp':
       return unsupported(
         call.name,
         'App launch and focus are not implemented for the active phone control channel.',
       );
+  }
+}
+
+async function executeTypeText(
+  call: Extract<PhoneToolCall, { name: 'typeText' }>,
+  options: PhoneControlOptions,
+): Promise<AgentToolResult> {
+  if (!options.castSession) {
+    return disconnected(call.name);
+  }
+
+  await options.castSession.injectText(call.arguments.text);
+  return {
+    ok: true,
+    summary: `Typed ${call.arguments.text.length} characters`,
+  };
+}
+
+async function executeKeyPress(
+  key: 'back' | 'home' | 'enter',
+  options: PhoneControlOptions,
+): Promise<AgentToolResult> {
+  if (!options.castSession) {
+    return disconnected(key);
+  }
+
+  await options.castSession.injectKey(key);
+  return {
+    ok: true,
+    summary: `Pressed ${key}`,
+  };
+}
+
+function executeScreenshot(options: PhoneControlOptions): AgentToolResult {
+  if (!(options.target instanceof HTMLCanvasElement)) {
+    return {
+      ok: false,
+      summary: 'Screenshot is not available',
+      error: 'A connected canvas target is required before taking a screenshot.',
+    };
+  }
+
+  try {
+    return {
+      ok: true,
+      summary: 'Captured current phone screenshot',
+      observation: {
+        connected: Boolean(options.castSession),
+        screenshotDataUrl: options.target.toDataURL('image/png'),
+        recentLogs: [],
+        capturedAt: new Date().toISOString(),
+      },
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      summary: 'Screenshot capture failed',
+      error: error instanceof Error ? error.message : 'Canvas screenshot capture failed.',
+    };
   }
 }
 
@@ -149,11 +193,7 @@ function getPointerChannel(options: PhoneControlOptions, commandName: string) {
   if (!options.castSession || !options.target) {
     return {
       ok: false as const,
-      result: {
-        ok: false,
-        summary: 'Phone is not connected',
-        error: `Connect an Android device before running ${commandName}.`,
-      },
+      result: disconnected(commandName),
     };
   }
 
@@ -161,6 +201,14 @@ function getPointerChannel(options: PhoneControlOptions, commandName: string) {
     ok: true as const,
     session: options.castSession,
     target: options.target,
+  };
+}
+
+function disconnected(commandName: string): AgentToolResult {
+  return {
+    ok: false,
+    summary: 'Phone is not connected',
+    error: `Connect an Android device before running ${commandName}.`,
   };
 }
 

@@ -15,12 +15,18 @@ function createTarget() {
 
 function createCastSession() {
   const injectPointerEvent = vi.fn<AndroidCastSession['injectPointerEvent']>().mockResolvedValue();
+  const injectText = vi.fn<AndroidCastSession['injectText']>().mockResolvedValue();
+  const injectKey = vi.fn<AndroidCastSession['injectKey']>().mockResolvedValue();
 
   return {
     session: {
       injectPointerEvent,
+      injectText,
+      injectKey,
     } as unknown as AndroidCastSession,
     injectPointerEvent,
+    injectText,
+    injectKey,
   };
 }
 
@@ -74,7 +80,31 @@ describe('phoneControl', () => {
     ]);
   });
 
-  it('returns typed results for wait and unsupported commands', async () => {
+  it('executes text and key commands through the active cast session', async () => {
+    const { session, injectText, injectKey } = createCastSession();
+
+    const typeResult = await executePhoneToolCall(
+      { id: 'type-1', name: 'typeText', arguments: { text: 'hello' } },
+      { castSession: session, target: undefined },
+    );
+    const backResult = await executePhoneToolCall(
+      { id: 'back-1', name: 'pressBack', arguments: {} },
+      { castSession: session, target: undefined },
+    );
+
+    expect(typeResult).toEqual({
+      ok: true,
+      summary: 'Typed 5 characters',
+    });
+    expect(backResult).toEqual({
+      ok: true,
+      summary: 'Pressed back',
+    });
+    expect(injectText).toHaveBeenCalledWith('hello');
+    expect(injectKey).toHaveBeenCalledWith('back');
+  });
+
+  it('returns typed results for wait and disconnected commands', async () => {
     const waitResult = await executePhoneToolCall(
       { id: 'wait-1', name: 'wait', arguments: { durationMs: 5 } },
       { castSession: undefined, target: undefined, sleep: () => Promise.resolve() },
@@ -94,13 +124,13 @@ describe('phoneControl', () => {
     });
     expect(typeResult).toEqual({
       ok: false,
-      summary: 'typeText is not available yet',
-      error: 'Text entry is not implemented for the active phone control channel.',
+      summary: 'Phone is not connected',
+      error: 'Connect an Android device before running typeText.',
     });
     expect(backResult).toEqual({
       ok: false,
-      summary: 'pressBack is not available yet',
-      error: 'Back navigation is not implemented for the active phone control channel.',
+      summary: 'Phone is not connected',
+      error: 'Connect an Android device before running back.',
     });
   });
 

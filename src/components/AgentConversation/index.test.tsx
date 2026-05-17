@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { AgentConversation } from './index';
 
@@ -26,5 +26,46 @@ describe('components/AgentConversation', () => {
     expect(
       screen.getByPlaceholderText('输入审查目标，例如：检查支付页按钮和错误态'),
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '发送' })).toBeDisabled();
+  });
+
+  it('submits and clears the current chat input from visible buttons', () => {
+    const handleInputChange = vi.fn();
+    const handleSubmit = vi.fn();
+
+    render(
+      <AgentConversation
+        messages={[]}
+        inputValue="检查当前页面"
+        onInputChange={handleInputChange}
+        onPromptClick={vi.fn()}
+        onSubmit={handleSubmit}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    expect(handleSubmit).toHaveBeenCalledWith('检查当前页面');
+
+    fireEvent.click(screen.getByRole('button', { name: '清空' }));
+    expect(handleInputChange).toHaveBeenCalledWith('');
+  });
+
+  it('shows a stop button while the agent is running', () => {
+    const handleCancel = vi.fn();
+
+    render(
+      <AgentConversation
+        messages={[]}
+        inputValue="继续审查"
+        onCancel={handleCancel}
+        onInputChange={vi.fn()}
+        onPromptClick={vi.fn()}
+        onSubmit={vi.fn()}
+        runStatus="thinking"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '停止' }));
+    expect(handleCancel).toHaveBeenCalledOnce();
   });
 });
