@@ -43,6 +43,37 @@ describe('agent runtime', () => {
     expect(events[events.length - 1]).toMatchObject({ type: 'status', status: 'completed' });
   });
 
+  it('captures observations before provider work and after tool execution', async () => {
+    const observations = [
+      { connected: true, recentLogs: ['before'], capturedAt: '2026-05-17T10:00:00.000Z' },
+      { connected: true, recentLogs: ['after'], capturedAt: '2026-05-17T10:00:01.000Z' },
+    ];
+    let observedBeforeRun = false;
+
+    const run = createAgentRun({
+      userMessage: '观察并点击',
+      provider: {
+        async *run(context) {
+          observedBeforeRun = context.observation?.recentLogs[0] === 'before';
+          yield {
+            type: 'tool-call',
+            toolCall: { id: 'tool-1', name: 'tap', arguments: { x: 0.5, y: 0.8 } },
+          };
+        },
+      },
+      getObservation: async () => observations.shift(),
+      executeTool: async () => ({
+        ok: true,
+        summary: 'Tapped at 50%, 80%',
+      }),
+    });
+
+    await collectEvents(run);
+
+    expect(observedBeforeRun).toBe(true);
+    expect(observations).toEqual([]);
+  });
+
   it('fails the run when a tool result fails', async () => {
     const run = createAgentRun({
       userMessage: '点一下登录按钮',

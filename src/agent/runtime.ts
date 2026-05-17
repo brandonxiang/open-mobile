@@ -1,5 +1,6 @@
 import type {
   AgentMessage,
+  AgentObservation,
   AgentRunStatus,
   AgentTextMessage,
   AgentToolResult,
@@ -20,6 +21,7 @@ export type AgentProviderEvent =
 export interface AgentProviderContext {
   userMessage: string;
   signal: AbortSignal;
+  observation?: AgentObservation;
 }
 
 export interface AgentProvider {
@@ -51,6 +53,7 @@ export interface CreateAgentRunOptions {
   userMessage: string;
   provider: AgentProvider;
   executeTool: (toolCall: PhoneToolCall) => Promise<AgentToolResult>;
+  getObservation?: () => Promise<AgentObservation | undefined> | AgentObservation | undefined;
 }
 
 export interface AgentRun {
@@ -70,7 +73,7 @@ export function createAgentRun(options: CreateAgentRunOptions): AgentRun {
 }
 
 async function* streamAgentRun(
-  { userMessage, provider, executeTool }: CreateAgentRunOptions,
+  { userMessage, provider, executeTool, getObservation }: CreateAgentRunOptions,
   signal: AbortSignal,
 ): AsyncGenerator<AgentRunEvent> {
   yield statusEvent('thinking', 'Agent is thinking');
@@ -81,7 +84,13 @@ async function* streamAgentRun(
   }
 
   try {
-    for await (const event of provider.run({ userMessage, signal })) {
+    const initialObservation = await getObservation?.();
+
+    for await (const event of provider.run({
+      userMessage,
+      signal,
+      observation: initialObservation,
+    })) {
       if (signal.aborted) {
         yield statusEvent('cancelled', 'Agent run cancelled');
         return;
@@ -117,6 +126,8 @@ async function* streamAgentRun(
         message: resultMessage,
         result,
       };
+
+      await getObservation?.();
 
       if (!result.ok) {
         yield statusEvent('failed', result.error ?? result.summary);

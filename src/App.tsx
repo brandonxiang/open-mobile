@@ -8,6 +8,7 @@ import { XProvider } from '@ant-design/x';
 import type { PromptsItemType } from '@ant-design/x';
 import { ConfigProvider } from 'antd';
 import type { AgentMessage } from '@/agent/types';
+import { captureAgentObservation } from '@/agent/observations';
 import { createMockAgentProvider } from '@/agent/providers/mock';
 import { AgentConversation } from '@/components/AgentConversation';
 import type { ReviewMessage } from '@/components/AgentConversation';
@@ -155,9 +156,21 @@ function App() {
       }),
     [],
   );
+  const getAgentObservation = useCallback(
+    () =>
+      captureAgentObservation({
+        connected: Boolean(sessionRef.current),
+        canvas: canvasRef.current,
+        deviceInfo,
+        videoSize,
+        recentLogs: serverLogs,
+      }),
+    [deviceInfo, serverLogs, videoSize],
+  );
   const agentRun = useAgentRun({
     provider: mockAgentProvider,
     executeTool: executeAgentTool,
+    getObservation: getAgentObservation,
   });
   const messages = useMemo(
     () => [...initialMessages, ...agentRun.messages.map(formatAgentMessage)],

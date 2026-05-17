@@ -29,9 +29,9 @@
 
 ## Milestone 3: Observation and Real Phone Control
 
-- [ ] Add `src/agent/observations.ts`.
-- [ ] Capture connection state, device info, video size, recent logs, and current screenshot when available.
-- [ ] Gracefully handle disconnected phone and screenshot failure paths.
+- [x] Add `src/agent/observations.ts`.
+- [x] Capture connection state, device info, video size, recent logs, and current screenshot when available.
+- [x] Gracefully handle disconnected phone and screenshot failure paths.
 - [ ] Implement real tap execution.
 - [ ] Implement real long press execution.
 - [ ] Implement real swipe execution.
