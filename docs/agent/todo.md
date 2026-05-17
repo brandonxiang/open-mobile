@@ -15,15 +15,16 @@
 
 ## Milestone 2: Mock Agent Loop
 
-- [ ] Add `src/agent/runtime.ts` with run lifecycle, cancellation, and tool execution.
-- [ ] Add `src/agent/providers/mock.ts`.
-- [ ] Add `src/hooks/useAgentRun.ts`.
-- [ ] Wire chat submit to the agent runtime instead of canned replies.
-- [ ] Render streamed assistant text in the conversation timeline.
+- [x] Add `src/agent/runtime.ts` with run lifecycle, cancellation, and tool execution.
+- [x] Add `src/agent/providers/mock.ts`.
+- [x] Add `src/hooks/useAgentRun.ts`.
+- [x] Wire chat submit to the agent runtime instead of canned replies.
+- [x] Render streamed assistant text in the conversation timeline.
 - [ ] Render tool-call cards with pending, running, succeeded, failed, and cancelled states.
 - [ ] Add approval prompts for risky actions.
-- [ ] Add run cancel control.
-- [ ] Add tests for normal completion, tool failure, cancellation, and approval flow.
+- [x] Add run cancel control.
+- [x] Add tests for normal completion, tool failure, and cancellation.
+- [ ] Add tests for approval flow.
 - [ ] Manually verify a mock run can request an action and show a result.
 
 ## Milestone 3: Observation and Real Phone Control

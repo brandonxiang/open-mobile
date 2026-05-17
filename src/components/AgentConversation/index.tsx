@@ -6,11 +6,13 @@ import {
   RadarChartOutlined,
   RobotOutlined,
   SendOutlined,
+  StopOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { Bubble, Prompts, Sender } from '@ant-design/x';
 import type { BubbleItemType, PromptsItemType } from '@ant-design/x';
-import { Avatar, Badge, Tooltip } from 'antd';
+import { Avatar, Badge, Button, Tooltip } from 'antd';
+import type { AgentRunStatus } from '@/agent/types';
 
 export type ReviewMessage = BubbleItemType & {
   key: string;
@@ -23,6 +25,8 @@ export interface AgentConversationProps {
   onInputChange: (value: string) => void;
   onPromptClick: (event: { data: PromptsItemType }) => void;
   onSubmit: (value: string) => void;
+  onCancel?: () => void;
+  runStatus?: AgentRunStatus;
 }
 
 const prompts: PromptsItemType[] = [
@@ -52,7 +56,13 @@ export function AgentConversation({
   onInputChange,
   onPromptClick,
   onSubmit,
+  onCancel,
+  runStatus = 'idle',
 }: AgentConversationProps) {
+  const isRunning =
+    runStatus === 'thinking' ||
+    runStatus === 'executing-tool' ||
+    runStatus === 'waiting-for-approval';
   const bubbleRoles = useMemo(
     () => ({
       ai: {
@@ -90,7 +100,17 @@ export function AgentConversation({
           <span className="eyebrow">OpenMobile</span>
           <h1>移动端实时审查台</h1>
         </div>
-        <Badge status="processing" text="Live session" />
+        <div className="agent-run-actions">
+          <Badge status={isRunning ? 'processing' : 'default'} text="Live session" />
+          {isRunning && onCancel && (
+            <Button
+              aria-label="取消当前 agent run"
+              icon={<StopOutlined />}
+              onClick={onCancel}
+              size="small"
+            />
+          )}
+        </div>
       </div>
 
       <div className="conversation-frame">

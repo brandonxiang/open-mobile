@@ -3,13 +3,16 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
 } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { XProvider } from '@ant-design/x';
 import type { PromptsItemType } from '@ant-design/x';
 import { ConfigProvider } from 'antd';
+import type { AgentMessage } from '@/agent/types';
+import { createMockAgentProvider } from '@/agent/providers/mock';
 import { AgentConversation } from '@/components/AgentConversation';
 import type { ReviewMessage } from '@/components/AgentConversation';
 import { PhoneStage, phaseCopy } from '@/components/PhoneStage';
+import { useAgentRun } from '@/hooks/useAgentRun';
 import {
   formatAndroidCastError,
   getAndroidCastSupport,
@@ -21,6 +24,7 @@ import type {
   AndroidCastSession,
   AndroidCastVideoSize,
 } from '@/services/androidCast';
+import { executePhoneToolCall } from '@/services/phoneControl';
 import './App.scss';
 
 const promptCopy: Record<string, string> = {
@@ -86,8 +90,33 @@ function getAssistantMaxWidth(shell: HTMLElement | null) {
   return Math.max(MIN_ASSISTANT_WIDTH, paneWidth * (1 - MIN_TARGET_WIDTH_RATIO));
 }
 
+function formatAgentMessage(message: AgentMessage): ReviewMessage {
+  if (message.kind === 'tool-call') {
+    return {
+      key: message.id,
+      role: 'ai',
+      content: `计划执行手机操作：${message.toolCall.name}`,
+    };
+  }
+
+  if (message.kind === 'tool-result') {
+    return {
+      key: message.id,
+      role: 'ai',
+      content: message.result.error
+        ? `${message.result.summary}：${message.result.error}`
+        : message.result.summary,
+    };
+  }
+
+  return {
+    key: message.id,
+    role: message.role === 'user' ? 'user' : 'ai',
+    content: message.content,
+  };
+}
+
 function App() {
-  const [messages, setMessages] = useState<ReviewMessage[]>(initialMessages);
   const [inputValue, setInputValue] = useState('');
   const [phase, setPhase] = useState<AndroidCastPhase>('idle');
   const [phaseDetail, setPhaseDetail] = useState('准备连接 Android 设备');
@@ -106,6 +135,34 @@ function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sessionRef = useRef<AndroidCastSession | null>(null);
   const support = useMemo(() => getAndroidCastSupport(), []);
+  const mockAgentProvider = useMemo(
+    () =>
+      createMockAgentProvider([
+        { type: 'text', content: '我会先把你的目标拆成一个可执行检查点。' },
+        {
+          type: 'tool-call',
+          toolCall: { id: 'mock-tap', name: 'tap', arguments: { x: 0.5, y: 0.5 } },
+        },
+        { type: 'text', content: '这一步完成后，我会根据结果继续整理下一步建议。' },
+      ]),
+    [],
+  );
+  const executeAgentTool = useCallback(
+    (toolCall: Parameters<typeof executePhoneToolCall>[0]) =>
+      executePhoneToolCall(toolCall, {
+        castSession: sessionRef.current ?? undefined,
+        target: canvasRef.current ?? undefined,
+      }),
+    [],
+  );
+  const agentRun = useAgentRun({
+    provider: mockAgentProvider,
+    executeTool: executeAgentTool,
+  });
+  const messages = useMemo(
+    () => [...initialMessages, ...agentRun.messages.map(formatAgentMessage)],
+    [agentRun.messages],
+  );
 
   useEffect(() => {
     if (!support.supported) {
@@ -148,21 +205,7 @@ function App() {
     const content = value.trim();
     if (!content) return;
 
-    const nextIndex = messages.length + 1;
-    const userMessage: ReviewMessage = {
-      key: `user-${nextIndex}`,
-      role: 'user',
-      content,
-    };
-    const aiMessage: ReviewMessage = {
-      key: `ai-${nextIndex}`,
-      role: 'ai',
-      content:
-        '已收到。我会把这条目标拆成检查点：先看投屏画面中的关键控件，再比对移动端布局边界，最后给出可修复清单。',
-      typing: { effect: 'typing', step: 8, interval: 24 },
-    };
-
-    setMessages((current) => [...current, userMessage, aiMessage]);
+    void agentRun.submit(content);
     setInputValue('');
   };
 
@@ -345,8 +388,10 @@ function App() {
             inputValue={inputValue}
             messages={messages}
             onInputChange={setInputValue}
+            onCancel={agentRun.cancel}
             onPromptClick={handlePromptClick}
             onSubmit={submitMessage}
+            runStatus={agentRun.status}
           />
 
           <button
