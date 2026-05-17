@@ -10,6 +10,13 @@ import { ConfigProvider } from 'antd';
 import type { AgentMessage } from '@/agent/types';
 import { captureAgentObservation } from '@/agent/observations';
 import { createCommandAgentProvider } from '@/agent/providers/command';
+import {
+  DEFAULT_AGENT_PROVIDER_CONFIG,
+  loadAgentProviderConfig,
+  saveAgentProviderConfig,
+} from '@/agent/providers/config';
+import type { AgentProviderConfig } from '@/agent/providers/config';
+import { createElectronAgentProvider } from '@/agent/providers/electron';
 import { AgentConversation } from '@/components/AgentConversation';
 import type { ReviewMessage } from '@/components/AgentConversation';
 import { PhoneStage, phaseCopy } from '@/components/PhoneStage';
@@ -131,12 +138,21 @@ function App() {
   const [assistantMaxWidth, setAssistantMaxWidth] = useState(DEFAULT_ASSISTANT_WIDTH);
   const [isResizingAssistant, setIsResizingAssistant] = useState(false);
   const [isCastSideCollapsed, setIsCastSideCollapsed] = useState(false);
+  const [providerConfig, setProviderConfig] = useState<AgentProviderConfig>(() =>
+    loadAgentProviderConfig(),
+  );
   const hasCustomizedAssistantWidthRef = useRef(false);
   const shellRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sessionRef = useRef<AndroidCastSession | null>(null);
   const support = useMemo(() => getAndroidCastSupport(), []);
-  const commandAgentProvider = useMemo(() => createCommandAgentProvider(), []);
+  const agentProvider = useMemo(
+    () =>
+      providerConfig.kind === 'openai'
+        ? createElectronAgentProvider(providerConfig)
+        : createCommandAgentProvider(),
+    [providerConfig],
+  );
   const executeAgentTool = useCallback(
     (toolCall: Parameters<typeof executePhoneToolCall>[0]) =>
       executePhoneToolCall(toolCall, {
@@ -157,7 +173,7 @@ function App() {
     [deviceInfo, serverLogs, videoSize],
   );
   const agentRun = useAgentRun({
-    provider: commandAgentProvider,
+    provider: agentProvider,
     executeTool: executeAgentTool,
     getObservation: getAgentObservation,
   });
@@ -215,6 +231,16 @@ function App() {
     submitMessage(
       promptCopy[data.key] ?? (typeof data.label === 'string' ? data.label : '开始审查'),
     );
+  };
+
+  const handleProviderConfigChange = (config: AgentProviderConfig) => {
+    const nextConfig = {
+      ...DEFAULT_AGENT_PROVIDER_CONFIG,
+      ...config,
+      model: config.model.trim() || DEFAULT_AGENT_PROVIDER_CONFIG.model,
+    };
+    saveAgentProviderConfig(nextConfig);
+    setProviderConfig(nextConfig);
   };
 
   const updatePhase = (nextPhase: AndroidCastPhase, detail?: string) => {
@@ -391,8 +417,10 @@ function App() {
             messages={messages}
             onInputChange={setInputValue}
             onCancel={agentRun.cancel}
+            onProviderConfigChange={handleProviderConfigChange}
             onPromptClick={handlePromptClick}
             onSubmit={submitMessage}
+            providerConfig={providerConfig}
             runStatus={agentRun.status}
           />
 

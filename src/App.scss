@@ -105,6 +105,26 @@
   color: rgba(247, 250, 248, 0.64);
 }
 
+.provider-config {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.provider-config .provider-select,
+.provider-config .ant-input {
+  min-width: 0;
+}
+
+.provider-hint {
+  grid-column: 1 / -1;
+  color: rgba(247, 250, 248, 0.52);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
 .target-actions {
   display: flex;
   align-items: center;

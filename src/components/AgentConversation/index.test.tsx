@@ -1,11 +1,20 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { AgentConversation } from './index';
+import { DEFAULT_AGENT_PROVIDER_CONFIG } from '@/agent/providers/config';
+
+const baseProps = {
+  providerConfig: DEFAULT_AGENT_PROVIDER_CONFIG,
+  onProviderConfigChange: vi.fn(),
+  onPromptClick: vi.fn(),
+  onSubmit: vi.fn(),
+};
 
 describe('components/AgentConversation', () => {
   it('renders the existing assistant conversation controls', () => {
     render(
       <AgentConversation
+        {...baseProps}
         messages={[
           {
             key: 'intro',
@@ -15,8 +24,6 @@ describe('components/AgentConversation', () => {
         ]}
         inputValue=""
         onInputChange={vi.fn()}
-        onPromptClick={vi.fn()}
-        onSubmit={vi.fn()}
       />,
     );
 
@@ -26,6 +33,7 @@ describe('components/AgentConversation', () => {
     expect(
       screen.getByPlaceholderText('输入审查目标，例如：检查支付页按钮和错误态'),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText('选择 Agent provider')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '发送' })).toBeDisabled();
   });
 
@@ -35,10 +43,10 @@ describe('components/AgentConversation', () => {
 
     render(
       <AgentConversation
+        {...baseProps}
         messages={[]}
         inputValue="检查当前页面"
         onInputChange={handleInputChange}
-        onPromptClick={vi.fn()}
         onSubmit={handleSubmit}
       />,
     );
@@ -55,12 +63,11 @@ describe('components/AgentConversation', () => {
 
     render(
       <AgentConversation
+        {...baseProps}
         messages={[]}
         inputValue="继续审查"
         onCancel={handleCancel}
         onInputChange={vi.fn()}
-        onPromptClick={vi.fn()}
-        onSubmit={vi.fn()}
         runStatus="thinking"
       />,
     );

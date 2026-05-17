@@ -11,8 +11,9 @@ import {
 } from '@ant-design/icons';
 import { Bubble, Prompts, Sender } from '@ant-design/x';
 import type { BubbleItemType, PromptsItemType } from '@ant-design/x';
-import { Avatar, Badge, Button, Space, Tooltip } from 'antd';
+import { Avatar, Badge, Button, Input, Select, Space, Tooltip } from 'antd';
 import type { AgentRunStatus } from '@/agent/types';
+import type { AgentProviderConfig } from '@/agent/providers/config';
 
 export type ReviewMessage = BubbleItemType & {
   key: string;
@@ -26,6 +27,8 @@ export interface AgentConversationProps {
   onPromptClick: (event: { data: PromptsItemType }) => void;
   onSubmit: (value: string) => void;
   onCancel?: () => void;
+  providerConfig: AgentProviderConfig;
+  onProviderConfigChange: (config: AgentProviderConfig) => void;
   runStatus?: AgentRunStatus;
 }
 
@@ -57,6 +60,8 @@ export function AgentConversation({
   onPromptClick,
   onSubmit,
   onCancel,
+  providerConfig,
+  onProviderConfigChange,
   runStatus = 'idle',
 }: AgentConversationProps) {
   const isRunning =
@@ -112,6 +117,33 @@ export function AgentConversation({
             />
           )}
         </div>
+      </div>
+
+      <div className="provider-config" aria-label="Agent provider 配置">
+        <Select
+          aria-label="选择 Agent provider"
+          className="provider-select"
+          value={providerConfig.kind}
+          options={[
+            { label: '本地命令', value: 'command' },
+            { label: 'OpenAI', value: 'openai' },
+          ]}
+          onChange={(kind) => onProviderConfigChange({ ...providerConfig, kind })}
+        />
+        <Input
+          aria-label="AI model"
+          disabled={providerConfig.kind === 'command'}
+          placeholder="gpt-4.1-mini"
+          value={providerConfig.model}
+          onChange={(event) =>
+            onProviderConfigChange({ ...providerConfig, model: event.target.value })
+          }
+        />
+        <span className="provider-hint">
+          {providerConfig.kind === 'command'
+            ? '不需要 key，规则解析后直接控制手机'
+            : 'Key 读取 Electron/Node 环境变量，不进入前端'}
+        </span>
       </div>
 
       <div className="conversation-frame">
