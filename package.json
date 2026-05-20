@@ -19,7 +19,6 @@
   "dependencies": {
     "@ant-design/icons": "^6.2.2",
     "@ant-design/x": "^2.5.0",
-    "@antv/g2": "^5.4.8",
     "@yume-chan/adb": "^2.6.0",
     "@yume-chan/adb-credential-web": "^2.1.0",
     "@yume-chan/adb-daemon-webusb": "^2.3.2",
@@ -29,8 +28,7 @@
     "@yume-chan/stream-extra": "^2.5.3",
     "antd": "^6.3.7",
     "react": "^19.2.5",
-    "react-dom": "^19.2.5",
-    "react-router": "^7.14.0"
+    "react-dom": "^19.2.5"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",
