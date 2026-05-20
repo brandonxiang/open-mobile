@@ -11,7 +11,6 @@ const Home = lazy(() => import('@/pages/Home'));
 const TableList = lazy(() => import('@/pages/TableList'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 
-// Route configurations using React Router's data API
 export const dataRoutes: DataRouteConfig[] = [
   {
     id: 'home',
@@ -57,43 +56,35 @@ export const dataRoutes: DataRouteConfig[] = [
   },
 ];
 
-// Helper function to extract menu structure from data routes for Menu component
+function createMenuItem(route: DataRouteConfig, path = route.path!, title = route.title!) {
+  return {
+    path,
+    title,
+    icon: route.icon,
+    component: route.Component,
+    noMenu: route.noMenu,
+    hasPermission: route.hasPermission,
+    redirect: route.redirect,
+  };
+}
+
 export const extractMenuStructure = (routes: DataRouteConfig[]): MenuType[] => {
   const menuMap = new Map<string, MenuType>();
 
   routes.forEach((route) => {
-    // Skip routes without titles (they won't be displayed in menu)
     if (!route.title) return;
 
     const pathParts = route.path?.split('/').filter(Boolean) || [];
 
     if (pathParts.length === 0) {
-      // Root level route
-      menuMap.set(route.path!, {
-        path: route.path!,
-        title: route.title,
-        icon: route.icon,
-        component: route.Component,
-        noMenu: route.noMenu,
-        hasPermission: route.hasPermission,
-        redirect: route.redirect,
-      });
+      menuMap.set(route.path!, createMenuItem(route));
     } else if (pathParts.length === 1) {
-      // First level route
-      const existing = menuMap.get(`/${pathParts[0]}`);
+      const parentPath = `/${pathParts[0]}`;
+      const existing = menuMap.get(parentPath);
       if (!existing) {
-        menuMap.set(`/${pathParts[0]}`, {
-          path: `/${pathParts[0]}`,
-          title: route.title,
-          icon: route.icon,
-          component: route.Component,
-          noMenu: route.noMenu,
-          hasPermission: route.hasPermission,
-          redirect: route.redirect,
-        });
+        menuMap.set(parentPath, createMenuItem(route, parentPath));
       }
     } else if (pathParts.length === 2) {
-      // Second level route (submenu)
       const parentPath = `/${pathParts[0]}`;
       const parent = menuMap.get(parentPath);
 
@@ -101,32 +92,13 @@ export const extractMenuStructure = (routes: DataRouteConfig[]): MenuType[] => {
         if (!parent.subMenu) {
           parent.subMenu = [];
         }
-        parent.subMenu.push({
-          path: route.path!,
-          title: route.title,
-          icon: route.icon,
-          component: route.Component,
-          noMenu: route.noMenu,
-          hasPermission: route.hasPermission,
-          redirect: route.redirect,
-        });
+        parent.subMenu.push(createMenuItem(route));
       } else {
-        // Create parent if it doesn't exist
         menuMap.set(parentPath, {
           path: parentPath,
           title: pathParts[0],
           icon: <HomeOutlined />,
-          subMenu: [
-            {
-              path: route.path!,
-              title: route.title,
-              icon: route.icon,
-              component: route.Component,
-              noMenu: route.noMenu,
-              hasPermission: route.hasPermission,
-              redirect: route.redirect,
-            },
-          ],
+          subMenu: [createMenuItem(route)],
         });
       }
     }

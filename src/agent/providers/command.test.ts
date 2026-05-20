@@ -24,6 +24,10 @@ describe('command agent provider', () => {
     expect(parsePhoneCommand('返回上一页').toolCalls[0]).toMatchObject({
       name: 'pressBack',
     });
+    expect(parsePhoneCommand('打开 疆度 app').toolCalls[0]).toMatchObject({
+      name: 'launchApp',
+      arguments: { appName: '疆度' },
+    });
   });
 
   it('streams parsed tool calls into the runtime', async () => {

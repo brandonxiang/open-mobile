@@ -399,7 +399,15 @@ function App() {
     <ConfigProvider
       theme={{
         token: {
-          colorPrimary: '#69d5ab',
+          colorPrimary: '#18b47d',
+          colorInfo: '#2878d8',
+          colorSuccess: '#18b47d',
+          colorWarning: '#d1841f',
+          colorBgLayout: '#f5f8fb',
+          colorBgContainer: '#ffffff',
+          colorBorder: 'rgba(25, 68, 54, 0.16)',
+          colorText: '#18201d',
+          colorTextSecondary: 'rgba(24, 32, 29, 0.66)',
           borderRadius: 10,
           fontFamily:
             'Avenir Next, Avenir, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif',

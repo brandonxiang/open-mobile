@@ -92,7 +92,8 @@ export interface LaunchAppToolCall {
   id: string;
   name: 'launchApp';
   arguments: {
-    packageName: string;
+    packageName?: string;
+    appName?: string;
     activityName?: string;
   };
 }
@@ -101,7 +102,8 @@ export interface FocusAppToolCall {
   id: string;
   name: 'focusApp';
   arguments: {
-    packageName: string;
+    packageName?: string;
+    appName?: string;
   };
 }
 
@@ -203,11 +205,22 @@ export function validatePhoneToolCall(input: ToolInput): PhoneToolCall {
         arguments: {},
       };
     case 'launchApp':
+      if (args.packageName === undefined && args.appName === undefined) {
+        throw new Error('launchApp requires packageName or appName');
+      }
+
       return {
         id,
         name: input.name,
         arguments: {
-          packageName: readNonEmptyString(args.packageName, 'launchApp.packageName'),
+          packageName:
+            args.packageName === undefined
+              ? undefined
+              : readNonEmptyString(args.packageName, 'launchApp.packageName'),
+          appName:
+            args.appName === undefined
+              ? undefined
+              : readNonEmptyString(args.appName, 'launchApp.appName'),
           activityName:
             args.activityName === undefined
               ? undefined
@@ -215,11 +228,22 @@ export function validatePhoneToolCall(input: ToolInput): PhoneToolCall {
         },
       };
     case 'focusApp':
+      if (args.packageName === undefined && args.appName === undefined) {
+        throw new Error('focusApp requires packageName or appName');
+      }
+
       return {
         id,
         name: input.name,
         arguments: {
-          packageName: readNonEmptyString(args.packageName, 'focusApp.packageName'),
+          packageName:
+            args.packageName === undefined
+              ? undefined
+              : readNonEmptyString(args.packageName, 'focusApp.packageName'),
+          appName:
+            args.appName === undefined
+              ? undefined
+              : readNonEmptyString(args.appName, 'focusApp.appName'),
         },
       };
     default:

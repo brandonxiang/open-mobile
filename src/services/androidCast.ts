@@ -56,6 +56,12 @@ export interface AndroidCastVideoSize {
   height: number;
 }
 
+export interface AndroidAppLaunchTarget {
+  packageName?: string;
+  appName?: string;
+  activityName?: string;
+}
+
 export interface AndroidCastSession {
   device: AndroidCastDeviceInfo;
   serverVersion: string;
@@ -63,6 +69,8 @@ export interface AndroidCastSession {
   injectPointerEvent: (event: PointerEvent, target: HTMLElement) => Promise<void>;
   injectText: (text: string) => Promise<void>;
   injectKey: (key: 'back' | 'home' | 'enter') => Promise<void>;
+  launchApp: (target: AndroidAppLaunchTarget) => Promise<string>;
+  focusApp: (target: Omit<AndroidAppLaunchTarget, 'activityName'>) => Promise<string>;
   close: () => Promise<void>;
 }
 
@@ -329,6 +337,12 @@ export async function startAndroidCast({
           metaState: AndroidKeyEventMeta.None,
         });
       },
+      async launchApp(target) {
+        return launchAndroidApp(activeAdb, target);
+      },
+      async focusApp(target) {
+        return launchAndroidApp(activeAdb, target);
+      },
       async close() {
         removeSizeListener();
         activeDecoder.dispose();
@@ -342,6 +356,153 @@ export async function startAndroidCast({
     await adb?.close().catch(() => undefined);
     throw error;
   }
+}
+
+async function launchAndroidApp(adb: Adb, target: AndroidAppLaunchTarget) {
+  const explicitPackage = target.packageName?.trim();
+  const appName =
+    target.appName?.trim() || (!isLikelyPackageName(explicitPackage) ? explicitPackage : undefined);
+
+  if (explicitPackage && isLikelyPackageName(explicitPackage)) {
+    const directResult = await tryLaunchPackage(adb, explicitPackage, target.activityName);
+    if (directResult.ok) {
+      return directResult.packageName;
+    }
+
+    if (!appName) {
+      throw new Error(directResult.error);
+    }
+  }
+
+  if (!appName) {
+    throw new Error('需要提供 app 显示名或 Android package name。');
+  }
+
+  const resolvedPackage = await resolveLaunchablePackage(adb, appName);
+  const launchResult = await tryLaunchPackage(adb, resolvedPackage);
+  if (!launchResult.ok) {
+    throw new Error(launchResult.error);
+  }
+
+  return launchResult.packageName;
+}
+
+async function tryLaunchPackage(adb: Adb, packageName: string, activityName?: string) {
+  const command = activityName
+    ? ['am', 'start', '-W', '-n', `${packageName}/${activityName}`]
+    : ['monkey', '-p', packageName, '-c', 'android.intent.category.LAUNCHER', '1'];
+  const result = await runShellCommand(adb, command);
+  const output = `${result.stdout}\n${result.stderr}`.trim();
+
+  if (result.exitCode !== 0 || /(?:No activities found|Error:|Exception|not found)/i.test(output)) {
+    return {
+      ok: false as const,
+      packageName,
+      error: output || `Android 无法启动 ${packageName}。`,
+    };
+  }
+
+  return {
+    ok: true as const,
+    packageName,
+  };
+}
+
+async function resolveLaunchablePackage(adb: Adb, appName: string) {
+  const activities = await listLauncherActivities(adb);
+  const candidates = createAppSearchTokens(appName);
+  const match = activities.find((activity) => {
+    const normalized = normalizeSearchText(`${activity.packageName} ${activity.activityName}`);
+    return candidates.some((candidate) => normalized.includes(candidate));
+  });
+
+  if (match) {
+    return match.packageName;
+  }
+
+  const packages = await listPackages(adb);
+  const packageMatch = packages.find((packageName) => {
+    const normalized = normalizeSearchText(packageName);
+    return candidates.some((candidate) => normalized.includes(candidate));
+  });
+
+  if (packageMatch) {
+    return packageMatch;
+  }
+
+  throw new Error(
+    `没有找到可启动的 ${appName}。如果显示名无法匹配，请输入 Android package name，例如“打开 com.example.app”。`,
+  );
+}
+
+async function listLauncherActivities(adb: Adb) {
+  const result = await runShellCommand(adb, [
+    'cmd',
+    'package',
+    'query-activities',
+    '--brief',
+    '-a',
+    'android.intent.action.MAIN',
+    '-c',
+    'android.intent.category.LAUNCHER',
+  ]);
+  const lines = `${result.stdout}\n${result.stderr}`.split(/\r?\n/);
+
+  return lines
+    .map((line) => line.trim())
+    .map((line) => line.match(/^([a-zA-Z][\w]*(?:\.[\w]+)+)\/(.+)$/))
+    .filter((match): match is RegExpMatchArray => Boolean(match?.[1] && match[2]))
+    .map((match) => ({
+      packageName: match[1],
+      activityName: match[2],
+    }));
+}
+
+async function listPackages(adb: Adb) {
+  const result = await runShellCommand(adb, ['pm', 'list', 'packages']);
+  return result.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim().replace(/^package:/, ''))
+    .filter((line) => line.length > 0);
+}
+
+function createAppSearchTokens(appName: string) {
+  const normalized = normalizeSearchText(appName.replace(/\s*(?:app|应用)$/i, ''));
+  const aliases: Record<string, string[]> = {
+    疆度: ['jiangdu', 'jiang.du', 'com.jiangdu'],
+  };
+
+  return [normalized, ...(aliases[appName.trim()] ?? [])]
+    .map(normalizeSearchText)
+    .filter((token, index, tokens) => token.length > 0 && tokens.indexOf(token) === index);
+}
+
+function normalizeSearchText(value: string) {
+  return value.toLowerCase().replace(/[\s_-]+/g, '');
+}
+
+function isLikelyPackageName(value: string | undefined) {
+  return Boolean(value && /^[a-zA-Z][\w]*(?:\.[\w]+)+$/.test(value));
+}
+
+async function runShellCommand(adb: Adb, command: string[]) {
+  const escapedCommand = command.map(escapeShellArg).join(' ');
+  const shellProtocol = adb.subprocess.shellProtocol;
+
+  if (shellProtocol) {
+    return shellProtocol.spawnWaitText(escapedCommand);
+  }
+
+  const output = await adb.subprocess.noneProtocol.spawnWaitText(escapedCommand);
+  return {
+    stdout: output,
+    stderr: '',
+    exitCode: 0,
+  };
+}
+
+function escapeShellArg(value: string) {
+  return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
 function getAndroidKeyCode(key: 'back' | 'home' | 'enter') {

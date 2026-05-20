@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vite-plus/test';
 import { render } from '@testing-library/react';
-import { RouterProvider } from 'react-router';
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, RouterProvider } from 'react-router';
 import { getDataRoutes } from './config';
 
 describe('router/index', () => {

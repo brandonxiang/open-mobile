@@ -4,9 +4,8 @@ import { dataRoutes } from './menus';
 import NotFound from '@/pages/404';
 import { PageLoading } from '@/components/PageLoading';
 import { ContentLayout } from '@/layouts/BaseLayout';
-import { DataRouteConfig } from '@/types';
+import type { DataRouteConfig } from '@/types';
 
-// Create router using data mode with createBrowserRouter
 export const router = createBrowserRouter([
   {
     id: 'root',
@@ -21,14 +20,13 @@ export const router = createBrowserRouter([
     children: [
       ...dataRoutes.map((route: DataRouteConfig) => ({
         id: route.id,
-        path: route.path === '/' ? undefined : route.path, // Use undefined for index route
+        path: route.path === '/' ? undefined : route.path,
         index: route.path === '/' ? true : undefined,
         Component: route.Component,
         loader: route.loader,
         action: route.action,
         errorElement: route.errorElement,
       })),
-      // 404 catch-all route
       {
         path: '*',
         Component: NotFound,

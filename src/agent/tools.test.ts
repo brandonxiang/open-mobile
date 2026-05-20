@@ -36,6 +36,16 @@ describe('agent tool contracts', () => {
       'focusApp',
     ]);
     expect(calls.map((call) => validatePhoneToolCall(call).name)).toEqual(phoneToolNames);
+    expect(
+      validatePhoneToolCall({
+        id: 'tool-12',
+        name: 'launchApp',
+        arguments: { appName: '疆度' },
+      }),
+    ).toMatchObject({
+      name: 'launchApp',
+      arguments: { appName: '疆度' },
+    });
   });
 
   it('rejects invalid phone tool payloads', () => {
@@ -50,6 +60,10 @@ describe('agent tool contracts', () => {
     expect(() =>
       validatePhoneToolCall({ id: 'bad-name', name: 'deleteEverything', arguments: {} }),
     ).toThrow('Unsupported phone tool');
+
+    expect(() =>
+      validatePhoneToolCall({ id: 'bad-launch', name: 'launchApp', arguments: {} }),
+    ).toThrow('launchApp requires packageName or appName');
   });
 
   it('defines message and run state contracts', () => {

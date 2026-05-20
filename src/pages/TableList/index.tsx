@@ -76,25 +76,20 @@ const TableList = () => {
     total: 3,
   });
 
-  // Handle search
   const handleSearch = async () => {
-    const values = await searchForm.validateFields();
+    await searchForm.validateFields();
     setLoading(true);
-    // Simulate API call
     setTimeout(() => {
-      console.log('Search values:', values);
       message.success('Search completed');
       setLoading(false);
     }, 500);
   };
 
-  // Handle reset search form
   const handleReset = () => {
     searchForm.resetFields();
     setPagination({ ...pagination, current: 1 });
   };
 
-  // Handle add new record
   const handleAdd = () => {
     setModalType('add');
     setCurrentRecord(null);
@@ -102,7 +97,6 @@ const TableList = () => {
     setModalVisible(true);
   };
 
-  // Handle edit record
   const handleEdit = (record: DataType) => {
     setModalType('edit');
     setCurrentRecord(record);
@@ -110,10 +104,8 @@ const TableList = () => {
     setModalVisible(true);
   };
 
-  // Handle delete record
   const handleDelete = (record: DataType) => {
     setLoading(true);
-    // Simulate API call
     setTimeout(() => {
       const newData = dataSource.filter((item) => item.key !== record.key);
       setDataSource(newData);
@@ -123,13 +115,11 @@ const TableList = () => {
     }, 500);
   };
 
-  // Handle modal submit
   const handleModalOk = async () => {
     try {
       const values = await modalForm.validateFields();
       setLoading(true);
 
-      // Simulate API call
       setTimeout(() => {
         if (modalType === 'add') {
           const newRecord: DataType = {
@@ -156,12 +146,10 @@ const TableList = () => {
     }
   };
 
-  // Handle table change (pagination, filters, sorter)
   const handleTableChange = (newPagination: any) => {
     setPagination(newPagination);
   };
 
-  // Table columns configuration
   const columns: ColumnsType<DataType> = [
     {
       title: 'ID',
@@ -237,7 +225,6 @@ const TableList = () => {
 
   return (
     <div className="table-list-page">
-      {/* Search Form */}
       <Card className="search-card" variant="borderless">
         <Form form={searchForm} layout="inline" className="search-form">
           <Form.Item name="name" label="Name">
@@ -273,7 +260,6 @@ const TableList = () => {
         </Form>
       </Card>
 
-      {/* Table Card */}
       <Card
         className="table-card"
         variant="borderless"
@@ -294,7 +280,6 @@ const TableList = () => {
         />
       </Card>
 
-      {/* Add/Edit Modal */}
       <Modal
         title={modalType === 'add' ? 'Add New Record' : 'Edit Record'}
         open={modalVisible}

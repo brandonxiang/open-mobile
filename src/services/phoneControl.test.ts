@@ -17,16 +17,22 @@ function createCastSession() {
   const injectPointerEvent = vi.fn<AndroidCastSession['injectPointerEvent']>().mockResolvedValue();
   const injectText = vi.fn<AndroidCastSession['injectText']>().mockResolvedValue();
   const injectKey = vi.fn<AndroidCastSession['injectKey']>().mockResolvedValue();
+  const launchApp = vi.fn<AndroidCastSession['launchApp']>().mockResolvedValue('com.jiangdu.app');
+  const focusApp = vi.fn<AndroidCastSession['focusApp']>().mockResolvedValue('com.jiangdu.app');
 
   return {
     session: {
       injectPointerEvent,
       injectText,
       injectKey,
+      launchApp,
+      focusApp,
     } as unknown as AndroidCastSession,
     injectPointerEvent,
     injectText,
     injectKey,
+    launchApp,
+    focusApp,
   };
 }
 
@@ -102,6 +108,21 @@ describe('phoneControl', () => {
     });
     expect(injectText).toHaveBeenCalledWith('hello');
     expect(injectKey).toHaveBeenCalledWith('back');
+  });
+
+  it('executes app launch commands through the active cast session', async () => {
+    const { session, launchApp } = createCastSession();
+
+    const result = await executePhoneToolCall(
+      { id: 'launch-1', name: 'launchApp', arguments: { appName: '疆度' } },
+      { castSession: session, target: undefined },
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      summary: 'Launched 疆度',
+    });
+    expect(launchApp).toHaveBeenCalledWith({ appName: '疆度' });
   });
 
   it('returns typed results for wait and disconnected commands', async () => {

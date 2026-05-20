@@ -17,7 +17,6 @@ const Dashboard = () => {
   const pieChartRef = useRef<HTMLDivElement>(null);
   const areaChartRef = useRef<HTMLDivElement>(null);
 
-  // Initialize Line Chart
   useEffect(() => {
     if (!lineChartRef.current) return;
 
@@ -77,7 +76,6 @@ const Dashboard = () => {
     };
   }, []);
 
-  // Initialize Bar Chart
   useEffect(() => {
     if (!barChartRef.current) return;
 
@@ -128,7 +126,6 @@ const Dashboard = () => {
     };
   }, []);
 
-  // Initialize Pie Chart
   useEffect(() => {
     if (!pieChartRef.current) return;
 
@@ -187,7 +184,6 @@ const Dashboard = () => {
     };
   }, []);
 
-  // Initialize Area Chart
   useEffect(() => {
     if (!areaChartRef.current) return;
 
@@ -247,7 +243,6 @@ const Dashboard = () => {
 
   return (
     <div className="dashboard-page">
-      {/* Statistics Cards */}
       <Row gutter={[16, 16]} className="stats-row">
         <Col xs={24} sm={12} lg={6}>
           <Card variant="borderless" className="stat-card">
@@ -309,7 +304,6 @@ const Dashboard = () => {
         </Col>
       </Row>
 
-      {/* Charts Section */}
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={16}>
           <Card variant="borderless" title="Revenue & Cost Trend" className="chart-card">

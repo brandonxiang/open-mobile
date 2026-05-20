@@ -5,13 +5,12 @@ import {
   ControlOutlined,
   RadarChartOutlined,
   RobotOutlined,
-  SendOutlined,
   StopOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { Bubble, Prompts, Sender } from '@ant-design/x';
 import type { BubbleItemType, PromptsItemType } from '@ant-design/x';
-import { Avatar, Badge, Button, Input, Select, Space, Tooltip } from 'antd';
+import { Avatar, Badge, Button, Input, Select, Tooltip } from 'antd';
 import type { AgentRunStatus } from '@/agent/types';
 import type { AgentProviderConfig } from '@/agent/providers/config';
 
@@ -68,7 +67,6 @@ export function AgentConversation({
     runStatus === 'thinking' ||
     runStatus === 'executing-tool' ||
     runStatus === 'waiting-for-approval';
-  const canSubmit = inputValue.trim().length > 0;
   const bubbleRoles = useMemo(
     () => ({
       ai: {
@@ -79,7 +77,7 @@ export function AgentConversation({
           <Avatar
             className="agent-avatar"
             icon={<RobotOutlined />}
-            style={{ backgroundColor: '#69d5ab', color: '#07120f' }}
+            style={{ backgroundColor: '#18b47d', color: '#ffffff' }}
           />
         ),
       },
@@ -91,7 +89,7 @@ export function AgentConversation({
           <Avatar
             className="user-avatar"
             icon={<UserOutlined />}
-            style={{ backgroundColor: '#f0b35b', color: '#1f1304' }}
+            style={{ backgroundColor: '#ffd27a', color: '#4c2c04' }}
           />
         ),
       },
@@ -157,38 +155,25 @@ export function AgentConversation({
         value={inputValue}
         placeholder="输入审查目标，例如：检查支付页按钮和错误态"
         submitType="enter"
-        onChange={onInputChange}
-        onSubmit={onSubmit}
+        onChange={(value) => onInputChange(value)}
+        onSubmit={(value) => onSubmit(value)}
+        onCancel={onCancel}
+        loading={isRunning}
         prefix={<ControlOutlined />}
-        suffix={
-          <Tooltip title="发送给审查助手">
-            <SendOutlined />
-          </Tooltip>
-        }
+        suffix={(_, { components }) => {
+          const ActionButton = isRunning ? components.LoadingButton : components.SendButton;
+
+          return (
+            <>
+              <components.ClearButton aria-label="清空" />
+              <Tooltip title={isRunning ? '停止当前审查' : '发送给审查助手'}>
+                <ActionButton aria-label={isRunning ? '停止' : '发送'} />
+              </Tooltip>
+            </>
+          );
+        }}
         autoSize={{ minRows: 2, maxRows: 4 }}
       />
-
-      <div className="conversation-action-row" aria-label="对话操作">
-        <Space.Compact>
-          <Button aria-label="清空" disabled={!inputValue} onClick={() => onInputChange('')}>
-            清空
-          </Button>
-          {isRunning && onCancel && (
-            <Button aria-label="停止" danger icon={<StopOutlined />} onClick={onCancel}>
-              停止
-            </Button>
-          )}
-          <Button
-            aria-label="发送"
-            disabled={!canSubmit}
-            icon={<SendOutlined />}
-            onClick={() => onSubmit(inputValue)}
-            type="primary"
-          >
-            发送
-          </Button>
-        </Space.Compact>
-      </div>
     </section>
   );
 }

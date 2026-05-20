@@ -58,11 +58,55 @@ export async function executePhoneToolCall(
     case 'screenshot':
       return executeScreenshot(options);
     case 'launchApp':
+      return executeLaunchApp(call, options);
     case 'focusApp':
-      return unsupported(
-        call.name,
-        'App launch and focus are not implemented for the active phone control channel.',
-      );
+      return executeFocusApp(call, options);
+  }
+}
+
+async function executeLaunchApp(
+  call: Extract<PhoneToolCall, { name: 'launchApp' }>,
+  options: PhoneControlOptions,
+): Promise<AgentToolResult> {
+  if (!options.castSession) {
+    return disconnected(call.name);
+  }
+
+  try {
+    const packageName = await options.castSession.launchApp(call.arguments);
+    return {
+      ok: true,
+      summary: `Launched ${call.arguments.appName ?? packageName}`,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      summary: 'App launch failed',
+      error: error instanceof Error ? error.message : 'Android app launch failed.',
+    };
+  }
+}
+
+async function executeFocusApp(
+  call: Extract<PhoneToolCall, { name: 'focusApp' }>,
+  options: PhoneControlOptions,
+): Promise<AgentToolResult> {
+  if (!options.castSession) {
+    return disconnected(call.name);
+  }
+
+  try {
+    const packageName = await options.castSession.focusApp(call.arguments);
+    return {
+      ok: true,
+      summary: `Focused ${call.arguments.appName ?? packageName}`,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      summary: 'App focus failed',
+      error: error instanceof Error ? error.message : 'Android app focus failed.',
+    };
   }
 }
 
@@ -245,14 +289,6 @@ function sleep(options: PhoneControlOptions, durationMs: number) {
   return (
     options.sleep?.(durationMs) ?? new Promise<void>((resolve) => setTimeout(resolve, durationMs))
   );
-}
-
-function unsupported(commandName: string, error: string): AgentToolResult {
-  return {
-    ok: false,
-    summary: `${commandName} is not available yet`,
-    error,
-  };
 }
 
 function formatPercent(value: number) {

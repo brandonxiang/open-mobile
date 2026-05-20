@@ -7,7 +7,6 @@ import { APP_ENV } from '@/utils';
 import styles from './index.module.scss';
 
 const { Sider, Content } = Layout;
-// Extract menu structure from data routes
 const menus = extractMenuStructure(dataRoutes);
 
 interface PageLayoutProps {

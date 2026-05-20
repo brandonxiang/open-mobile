@@ -88,6 +88,15 @@ export function parsePhoneCommand(message: string): {
     });
   }
 
+  const appName = parseLaunchAppName(normalized);
+  if (appName) {
+    return singleToolPlan(`我会尝试打开 ${appName}。`, {
+      id: createToolId('launch-app'),
+      name: 'launchApp',
+      arguments: { appName },
+    });
+  }
+
   const swipe = parseSwipe(normalized);
   if (swipe) {
     return singleToolPlan(swipe.intro, swipe.toolCall);
@@ -134,6 +143,18 @@ function parseTypeText(message: string) {
     message.match(/(?:输入|打字|填写|type)\s*[“"']?(.+?)[”"']?$/i) ??
     message.match(/(?:输入|打字|填写)\s*[:：]\s*(.+)$/i);
   return match?.[1]?.trim();
+}
+
+function parseLaunchAppName(message: string) {
+  const match =
+    message.match(
+      /(?:打开|启动|进入|运行|open|launch)\s*[“"']?(.+?)(?:\s*(?:app|应用))?[”"']?$/i,
+    ) ?? message.match(/(?:打开|启动|进入|运行)\s*[:：]\s*(.+)$/i);
+  const appName = match?.[1]
+    ?.trim()
+    .replace(/\s*(?:app|应用)$/i, '')
+    .trim();
+  return appName || undefined;
 }
 
 function parseSwipe(message: string) {
