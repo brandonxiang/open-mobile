@@ -1,7 +1,11 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const fs = require('node:fs');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 const { app, BrowserWindow, ipcMain, net, protocol, shell, session } = require('electron');
+
+loadDotEnvFile(path.resolve(__dirname, '../.env'));
 
 const appName = 'OpenMobile';
 const appScheme = 'openmobile';
@@ -9,8 +13,19 @@ const appHost = 'app';
 const appUrl = `${appScheme}://${appHost}/`;
 const distRoot = path.resolve(__dirname, '../dist');
 const devServerUrl = process.env.ELECTRON_RENDERER_URL;
-const defaultProviderModel = process.env.OPENMOBILE_AI_MODEL || 'gpt-4.1-mini';
-const defaultProviderBaseUrl = process.env.OPENMOBILE_AI_BASE_URL || 'https://api.openai.com/v1';
+const execFileAsync = promisify(execFile);
+const providerDefaults = {
+  openai: {
+    label: 'OpenAI',
+    model: 'gpt-4.1-mini',
+    baseUrl: 'https://api.openai.com/v1',
+  },
+  deepseek: {
+    label: 'DeepSeek',
+    model: 'deepseek-v4-flash',
+    baseUrl: 'https://api.deepseek.com',
+  },
+};
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -40,6 +55,33 @@ const androidVendorIds = new Set([
   0x2d95, // Vivo
 ]);
 const grantedUsbDevices = [];
+
+function loadDotEnvFile(filePath) {
+  if (!fs.existsSync(filePath)) {
+    return;
+  }
+
+  const lines = fs.readFileSync(filePath, 'utf-8').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) {
+      continue;
+    }
+
+    const separatorIndex = trimmed.indexOf('=');
+    if (separatorIndex <= 0) {
+      continue;
+    }
+
+    const key = trimmed.slice(0, separatorIndex).trim();
+    const rawValue = trimmed.slice(separatorIndex + 1).trim();
+    if (!key || process.env[key] !== undefined) {
+      continue;
+    }
+
+    process.env[key] = rawValue.replace(/^(['"])(.*)\1$/, '$2');
+  }
+}
 
 function isTrustedOrigin(origin) {
   if (!origin) {
@@ -167,30 +209,65 @@ function buildAgentPrompt(request) {
     '- screenshot: {}',
     '- launchApp: {packageName?:"com.example.app",appName?:"App display name",activityName?:"optional.Activity"}',
     '- focusApp: {packageName?:"com.example.app",appName?:"App display name"}',
+    '- listApps: {includeSystemApps?:boolean,serial?:string} lists installed Android packages through local adb. Default excludes system apps.',
     'Do not call destructive tools. Ask for confirmation in text if the request is risky.',
     `Observation: ${observation}`,
     `User request: ${request.userMessage}`,
   ].join('\n');
 }
 
-async function runOpenAiProvider(request) {
-  const apiKey = process.env.OPENMOBILE_AI_API_KEY || process.env.OPENAI_API_KEY;
-  if (!apiKey) {
+function getChatCompletionsProviderConfig(provider = {}) {
+  const defaults = providerDefaults[provider.kind] ?? providerDefaults.openai;
+
+  if (provider.kind === 'deepseek') {
     return {
-      ok: false,
-      error: '缺少 OPENMOBILE_AI_API_KEY 或 OPENAI_API_KEY。请在 Electron/Node 环境变量里配置。',
+      label: defaults.label,
+      apiKey:
+        process.env.OPENMOBILE_DEEPSEEK_API_KEY ||
+        process.env.DEEPSEEK_API_KEY ||
+        process.env.OPENMOBILE_AI_API_KEY,
+      model:
+        provider.model ||
+        process.env.OPENMOBILE_DEEPSEEK_MODEL ||
+        process.env.OPENMOBILE_AI_MODEL ||
+        defaults.model,
+      baseUrl:
+        process.env.OPENMOBILE_DEEPSEEK_BASE_URL ||
+        process.env.OPENMOBILE_AI_BASE_URL ||
+        defaults.baseUrl,
+      missingCredentialMessage:
+        '缺少 OPENMOBILE_DEEPSEEK_API_KEY、DEEPSEEK_API_KEY 或 OPENMOBILE_AI_API_KEY。请在 Electron/Node 环境变量里配置。',
     };
   }
 
-  const model = request.provider?.model || defaultProviderModel;
-  const response = await fetch(`${defaultProviderBaseUrl.replace(/\/$/, '')}/chat/completions`, {
+  return {
+    label: defaults.label,
+    apiKey: process.env.OPENMOBILE_AI_API_KEY || process.env.OPENAI_API_KEY,
+    model: provider.model || process.env.OPENMOBILE_AI_MODEL || defaults.model,
+    baseUrl: process.env.OPENMOBILE_AI_BASE_URL || defaults.baseUrl,
+    missingCredentialMessage:
+      '缺少 OPENMOBILE_AI_API_KEY 或 OPENAI_API_KEY。请在 Electron/Node 环境变量里配置。',
+  };
+}
+
+async function runChatCompletionsProvider(request) {
+  const providerConfig = getChatCompletionsProviderConfig(request.provider);
+  const apiKey = providerConfig.apiKey;
+  if (!apiKey) {
+    return {
+      ok: false,
+      error: providerConfig.missingCredentialMessage,
+    };
+  }
+
+  const response = await fetch(`${providerConfig.baseUrl.replace(/\/$/, '')}/chat/completions`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model,
+      model: providerConfig.model,
       temperature: 0.2,
       response_format: { type: 'json_object' },
       messages: [
@@ -210,14 +287,14 @@ async function runOpenAiProvider(request) {
     const text = await response.text().catch(() => '');
     return {
       ok: false,
-      error: `AI provider 请求失败：${response.status} ${text.slice(0, 240)}`,
+      error: `${providerConfig.label} provider 请求失败：${response.status} ${text.slice(0, 240)}`,
     };
   }
 
   const payload = await response.json();
   const content = payload?.choices?.[0]?.message?.content;
   if (typeof content !== 'string') {
-    return { ok: false, error: 'AI provider 没有返回可解析的文本。' };
+    return { ok: false, error: `${providerConfig.label} provider 没有返回可解析的文本。` };
   }
 
   try {
@@ -236,20 +313,110 @@ async function runOpenAiProvider(request) {
 
 function registerAgentIpc() {
   ipcMain.handle('agent:run', async (_event, request = {}) => {
-    if (request.provider?.kind !== 'openai') {
+    const supportedProviderKinds = new Set(['openai', 'deepseek']);
+    if (!supportedProviderKinds.has(request.provider?.kind)) {
       return {
         ok: false,
         error:
-          '当前 Electron provider 只支持 openai。请选择 OpenAI provider 或切回本地命令 provider。',
+          '当前 Electron provider 只支持 OpenAI 和 DeepSeek。请选择 AI provider 或切回本地命令 provider。',
       };
     }
 
     try {
-      return await runOpenAiProvider(request);
+      return await runChatCompletionsProvider(request);
     } catch (error) {
       return {
         ok: false,
         error: error instanceof Error ? error.message : 'AI provider 调用失败。',
+      };
+    }
+  });
+}
+
+function parseAdbDevices(output) {
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('List of devices'))
+    .map((line) => {
+      const [serial, state] = line.split(/\s+/);
+      return { serial, state };
+    })
+    .filter((device) => device.serial && device.state === 'device');
+}
+
+function parseAdbPackageList(output) {
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => line.replace(/^package:/, '').trim())
+    .filter(Boolean)
+    .sort((left, right) => left.localeCompare(right));
+}
+
+async function runAdb(args) {
+  const adbPath = process.env.OPENMOBILE_ADB_PATH || 'adb';
+  const { stdout } = await execFileAsync(adbPath, args, {
+    timeout: 15000,
+    maxBuffer: 1024 * 1024 * 4,
+    windowsHide: true,
+  });
+  return stdout;
+}
+
+async function resolveAdbSerial(requestedSerial) {
+  if (requestedSerial) {
+    return requestedSerial;
+  }
+
+  if (process.env.OPENMOBILE_ADB_SERIAL) {
+    return process.env.OPENMOBILE_ADB_SERIAL;
+  }
+
+  const devices = parseAdbDevices(await runAdb(['devices']));
+  if (devices.length === 0) {
+    throw new Error('adb 没有发现已连接且已授权的 Android 设备。请先连接设备并开启 USB 调试。');
+  }
+
+  if (devices.length > 1) {
+    throw new Error(
+      `adb 发现多个设备：${devices.map((device) => device.serial).join(', ')}。请设置 OPENMOBILE_ADB_SERIAL 或在工具参数里指定 serial。`,
+    );
+  }
+
+  return devices[0].serial;
+}
+
+async function listAdbApps(request = {}) {
+  const serial =
+    typeof request.serial === 'string' && request.serial.trim() ? request.serial.trim() : undefined;
+  const includeSystemApps = request.includeSystemApps === true;
+  const resolvedSerial = await resolveAdbSerial(serial);
+  const args = ['-s', resolvedSerial, 'shell', 'pm', 'list', 'packages'];
+  if (!includeSystemApps) {
+    args.push('-3');
+  }
+
+  const packages = parseAdbPackageList(await runAdb(args));
+  return {
+    ok: true,
+    packages,
+    deviceSerial: resolvedSerial,
+  };
+}
+
+function registerAdbIpc() {
+  ipcMain.handle('adb:listApps', async (_event, request = {}) => {
+    try {
+      return await listAdbApps(request);
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : '无法通过 adb 读取应用列表。请确认 adb 在 PATH 中可用。',
       };
     }
   });
@@ -397,6 +564,7 @@ void app.whenReady().then(() => {
   app.name = appName;
   registerAppProtocol();
   registerAgentIpc();
+  registerAdbIpc();
   configureDevicePermissions();
   createWindow();
 

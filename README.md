@@ -35,6 +35,22 @@ To use the OpenAI provider, configure the key in the Electron/Node environment b
 OPENMOBILE_AI_API_KEY=sk-... OPENMOBILE_AI_MODEL=gpt-4.1-mini vp run electron:dev
 ```
 
+To use the DeepSeek provider, select `DeepSeek` in the app and configure a DeepSeek key:
+
+```bash
+OPENMOBILE_DEEPSEEK_API_KEY=sk-... OPENMOBILE_DEEPSEEK_MODEL=deepseek-v4-flash vp run electron:dev
+```
+
+You can also put provider settings in the project root `.env` file:
+
+```bash
+OPENMOBILE_DEEPSEEK_API_KEY=sk-...
+OPENMOBILE_DEEPSEEK_MODEL=deepseek-v4-flash
+OPENMOBILE_DEEPSEEK_BASE_URL=https://api.deepseek.com
+```
+
+The OpenAI-compatible base URLs default to `https://api.openai.com/v1` and `https://api.deepseek.com`. Override them with `OPENMOBILE_AI_BASE_URL` or `OPENMOBILE_DEEPSEEK_BASE_URL` when needed.
+
 The renderer only stores the selected provider and model. API keys are read by Electron main process and are never bundled into the React app.
 
 Run a production-style Electron smoke test:

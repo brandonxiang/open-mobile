@@ -102,6 +102,36 @@ describe('agent runtime', () => {
     expect(events[events.length - 1]).toMatchObject({ type: 'status', status: 'failed' });
   });
 
+  it('keeps message ids unique when a provider reuses tool call ids', async () => {
+    const run = createAgentRun({
+      userMessage: '连续操作',
+      provider: createMockAgentProvider([
+        {
+          type: 'tool-call',
+          toolCall: { id: 'tool-1', name: 'tap', arguments: { x: 0.5, y: 0.8 } },
+        },
+        {
+          type: 'tool-call',
+          toolCall: { id: 'tool-1', name: 'tap', arguments: { x: 0.4, y: 0.7 } },
+        },
+      ]),
+      executeTool: async () => ({
+        ok: true,
+        summary: 'Tapped',
+      }),
+    });
+
+    const events = await collectEvents(run);
+    const messageIds = events.map((event) => event.message.id);
+
+    expect(new Set(messageIds).size).toBe(messageIds.length);
+    expect(
+      events
+        .filter((event) => event.type === 'tool-result')
+        .map((event) => event.message.toolCallId),
+    ).toEqual(['tool-1', 'tool-1']);
+  });
+
   it('can cancel an active run', async () => {
     const run = createAgentRun({
       userMessage: '开始审查',

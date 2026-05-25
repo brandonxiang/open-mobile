@@ -6,6 +6,7 @@ import type { AndroidCastSession } from './androidCast';
 export interface PhoneControlOptions {
   castSession: AndroidCastSession | undefined;
   target: HTMLElement | undefined;
+  adbBridge?: AdbBridge;
   sleep?: (durationMs: number) => Promise<void>;
 }
 
@@ -18,7 +19,30 @@ type NormalizedPoint = {
   y: number;
 };
 
+interface AdbListAppsRequest {
+  includeSystemApps?: boolean;
+  serial?: string;
+}
+
+interface AdbListAppsResponse {
+  ok: boolean;
+  packages?: string[];
+  deviceSerial?: string;
+  error?: string;
+}
+
+interface AdbBridge {
+  listApps: (request: AdbListAppsRequest) => Promise<AdbListAppsResponse>;
+}
+
+type OpenMobileWindow = Window & {
+  openMobile?: {
+    adb?: AdbBridge;
+  };
+};
+
 const POINTER_ID = 1;
+const MAX_LISTED_APPS = 80;
 
 export function createPhoneControlSession(options: PhoneControlOptions): PhoneControlSession {
   return {
@@ -61,7 +85,64 @@ export async function executePhoneToolCall(
       return executeLaunchApp(call, options);
     case 'focusApp':
       return executeFocusApp(call, options);
+    case 'listApps':
+      return executeListApps(call, options);
   }
+}
+
+async function executeListApps(
+  call: Extract<PhoneToolCall, { name: 'listApps' }>,
+  options: PhoneControlOptions,
+): Promise<AgentToolResult> {
+  const bridge = options.adbBridge ?? (window as OpenMobileWindow).openMobile?.adb;
+  if (options.castSession) {
+    try {
+      const packages = await options.castSession.listApps({
+        includeSystemApps: call.arguments.includeSystemApps,
+      });
+      return formatListAppsResult(packages, options.castSession.device.serial);
+    } catch (error) {
+      return {
+        ok: false,
+        summary: 'ADB app list failed',
+        error: error instanceof Error ? error.message : '无法通过当前投屏连接读取应用列表。',
+      };
+    }
+  }
+
+  if (!bridge) {
+    return {
+      ok: false,
+      summary: 'ADB is not available',
+      error: '请用 Electron 启动应用，并确认本机已安装 adb。',
+    };
+  }
+
+  const response = await bridge.listApps(call.arguments);
+  if (!response.ok) {
+    return {
+      ok: false,
+      summary: 'ADB app list failed',
+      error: response.error ?? '无法通过 adb 读取应用列表。',
+    };
+  }
+
+  const packages = response.packages ?? [];
+  return formatListAppsResult(packages, response.deviceSerial);
+}
+
+function formatListAppsResult(packages: string[], deviceSerial?: string): AgentToolResult {
+  const visiblePackages = packages.slice(0, MAX_LISTED_APPS);
+  const suffix =
+    packages.length > visiblePackages.length
+      ? `\n... 还有 ${packages.length - visiblePackages.length} 个应用未显示`
+      : '';
+  const deviceLabel = deviceSerial ? ` (${deviceSerial})` : '';
+
+  return {
+    ok: true,
+    summary: `Found ${packages.length} apps${deviceLabel}:\n${visiblePackages.join('\n')}${suffix}`,
+  };
 }
 
 async function executeLaunchApp(

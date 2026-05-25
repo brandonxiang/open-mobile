@@ -73,6 +73,6 @@ function providerUnavailable(): AgentProviderEvent {
   return {
     type: 'text',
     content:
-      '当前运行环境没有 Electron AI provider。请用 `pnpm run electron:dev` 启动，并在 Node 环境配置 OPENAI_API_KEY。',
+      '当前运行环境没有 Electron AI provider。请用 `pnpm run electron:dev` 启动，并在 Node 环境配置 OPENAI_API_KEY 或 DEEPSEEK_API_KEY。',
   };
 }

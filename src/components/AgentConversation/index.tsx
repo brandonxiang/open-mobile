@@ -12,7 +12,11 @@ import { Bubble, Prompts, Sender } from '@ant-design/x';
 import type { BubbleItemType, PromptsItemType } from '@ant-design/x';
 import { Avatar, Badge, Button, Input, Select, Tooltip } from 'antd';
 import type { AgentRunStatus } from '@/agent/types';
-import type { AgentProviderConfig } from '@/agent/providers/config';
+import {
+  getDefaultAgentProviderModel,
+  type AgentProviderConfig,
+  type AgentProviderKind,
+} from '@/agent/providers/config';
 
 export type ReviewMessage = BubbleItemType & {
   key: string;
@@ -125,8 +129,15 @@ export function AgentConversation({
           options={[
             { label: '本地命令', value: 'command' },
             { label: 'OpenAI', value: 'openai' },
+            { label: 'DeepSeek', value: 'deepseek' },
           ]}
-          onChange={(kind) => onProviderConfigChange({ ...providerConfig, kind })}
+          onChange={(kind: AgentProviderKind) =>
+            onProviderConfigChange({
+              ...providerConfig,
+              kind,
+              model: getDefaultAgentProviderModel(kind),
+            })
+          }
         />
         <Input
           aria-label="AI model"

@@ -28,6 +28,14 @@ describe('command agent provider', () => {
       name: 'launchApp',
       arguments: { appName: '疆度' },
     });
+    expect(parsePhoneCommand('看看当前有哪些 app').toolCalls[0]).toMatchObject({
+      name: 'listApps',
+      arguments: { includeSystemApps: false },
+    });
+    expect(parsePhoneCommand('列出全部系统应用').toolCalls[0]).toMatchObject({
+      name: 'listApps',
+      arguments: { includeSystemApps: true },
+    });
   });
 
   it('streams parsed tool calls into the runtime', async () => {

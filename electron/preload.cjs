@@ -10,4 +10,9 @@ contextBridge.exposeInMainWorld('openMobile', {
       return ipcRenderer.invoke('agent:run', request);
     },
   },
+  adb: {
+    listApps(request) {
+      return ipcRenderer.invoke('adb:listApps', request);
+    },
+  },
 });

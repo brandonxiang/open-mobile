@@ -20,6 +20,7 @@ describe('agent tool contracts', () => {
       { id: 'tool-9', name: 'screenshot', arguments: {} },
       { id: 'tool-10', name: 'launchApp', arguments: { packageName: 'com.example.app' } },
       { id: 'tool-11', name: 'focusApp', arguments: { packageName: 'com.example.app' } },
+      { id: 'tool-12', name: 'listApps', arguments: { includeSystemApps: true } },
     ] as const;
 
     expect(phoneToolNames).toEqual([
@@ -34,11 +35,12 @@ describe('agent tool contracts', () => {
       'screenshot',
       'launchApp',
       'focusApp',
+      'listApps',
     ]);
     expect(calls.map((call) => validatePhoneToolCall(call).name)).toEqual(phoneToolNames);
     expect(
       validatePhoneToolCall({
-        id: 'tool-12',
+        id: 'tool-13',
         name: 'launchApp',
         arguments: { appName: '疆度' },
       }),

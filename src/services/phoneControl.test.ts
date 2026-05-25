@@ -19,20 +19,27 @@ function createCastSession() {
   const injectKey = vi.fn<AndroidCastSession['injectKey']>().mockResolvedValue();
   const launchApp = vi.fn<AndroidCastSession['launchApp']>().mockResolvedValue('com.jiangdu.app');
   const focusApp = vi.fn<AndroidCastSession['focusApp']>().mockResolvedValue('com.jiangdu.app');
+  const listApps = vi.fn<AndroidCastSession['listApps']>().mockResolvedValue(['com.example.cast']);
 
   return {
     session: {
+      device: {
+        serial: 'webusb-device',
+        name: 'WebUSB Device',
+      },
       injectPointerEvent,
       injectText,
       injectKey,
       launchApp,
       focusApp,
+      listApps,
     } as unknown as AndroidCastSession,
     injectPointerEvent,
     injectText,
     injectKey,
     launchApp,
     focusApp,
+    listApps,
   };
 }
 
@@ -123,6 +130,50 @@ describe('phoneControl', () => {
       summary: 'Launched 疆度',
     });
     expect(launchApp).toHaveBeenCalledWith({ appName: '疆度' });
+  });
+
+  it('lists installed apps through the Electron adb bridge', async () => {
+    const listApps = vi.fn().mockResolvedValue({
+      ok: true,
+      packages: ['com.example.alpha', 'com.example.beta'],
+      deviceSerial: 'emulator-5554',
+    });
+
+    const result = await executePhoneToolCall(
+      { id: 'apps-1', name: 'listApps', arguments: { includeSystemApps: false } },
+      {
+        castSession: undefined,
+        target: undefined,
+        adbBridge: { listApps },
+      },
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      summary: 'Found 2 apps (emulator-5554):\ncom.example.alpha\ncom.example.beta',
+    });
+    expect(listApps).toHaveBeenCalledWith({ includeSystemApps: false });
+  });
+
+  it('prefers the active @yume-chan adb cast session when listing apps', async () => {
+    const { session, listApps } = createCastSession();
+    const bridgeListApps = vi.fn();
+
+    const result = await executePhoneToolCall(
+      { id: 'apps-1', name: 'listApps', arguments: { includeSystemApps: true } },
+      {
+        castSession: session,
+        target: undefined,
+        adbBridge: { listApps: bridgeListApps },
+      },
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      summary: 'Found 1 apps (webusb-device):\ncom.example.cast',
+    });
+    expect(listApps).toHaveBeenCalledWith({ includeSystemApps: true });
+    expect(bridgeListApps).not.toHaveBeenCalled();
   });
 
   it('returns typed results for wait and disconnected commands', async () => {

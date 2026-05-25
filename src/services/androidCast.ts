@@ -71,7 +71,12 @@ export interface AndroidCastSession {
   injectKey: (key: 'back' | 'home' | 'enter') => Promise<void>;
   launchApp: (target: AndroidAppLaunchTarget) => Promise<string>;
   focusApp: (target: Omit<AndroidAppLaunchTarget, 'activityName'>) => Promise<string>;
+  listApps: (options?: AndroidListAppsOptions) => Promise<string[]>;
   close: () => Promise<void>;
+}
+
+export interface AndroidListAppsOptions {
+  includeSystemApps?: boolean;
 }
 
 export interface StartAndroidCastOptions {
@@ -343,6 +348,9 @@ export async function startAndroidCast({
       async focusApp(target) {
         return launchAndroidApp(activeAdb, target);
       },
+      async listApps(options) {
+        return listInstalledPackages(activeAdb, options);
+      },
       async close() {
         removeSizeListener();
         activeDecoder.dispose();
@@ -459,11 +467,25 @@ async function listLauncherActivities(adb: Adb) {
 }
 
 async function listPackages(adb: Adb) {
-  const result = await runShellCommand(adb, ['pm', 'list', 'packages']);
-  return result.stdout
+  return listInstalledPackages(adb);
+}
+
+async function listInstalledPackages(adb: Adb, options: AndroidListAppsOptions = {}) {
+  const command = ['pm', 'list', 'packages'];
+  if (!options.includeSystemApps) {
+    command.push('-3');
+  }
+
+  const result = await runShellCommand(adb, command);
+  return parsePackageList(result.stdout);
+}
+
+function parsePackageList(output: string) {
+  return output
     .split(/\r?\n/)
     .map((line) => line.trim().replace(/^package:/, ''))
-    .filter((line) => line.length > 0);
+    .filter((line) => line.length > 0)
+    .sort((left, right) => left.localeCompare(right));
 }
 
 function createAppSearchTokens(appName: string) {

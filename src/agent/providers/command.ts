@@ -46,6 +46,20 @@ export function parsePhoneCommand(message: string): {
   const normalized = message.trim();
   const lower = normalized.toLowerCase();
 
+  if (
+    /(列出|查看|看看|看一下|有哪些|有什么|installed|list).*(app|应用|软件|package|packages|包名)/i.test(
+      normalized,
+    )
+  ) {
+    return singleToolPlan('我会通过 adb 查询当前设备已安装的应用。', {
+      id: createToolId('list-apps'),
+      name: 'listApps',
+      arguments: {
+        includeSystemApps: /(系统|system|全部|all)/i.test(normalized),
+      },
+    });
+  }
+
   if (/(返回|后退|\bback\b)/i.test(normalized)) {
     return singleToolPlan('我会把这句话转换成返回键控制。', {
       id: createToolId('back'),

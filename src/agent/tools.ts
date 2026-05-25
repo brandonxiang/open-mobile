@@ -10,6 +10,7 @@ export const phoneToolNames = [
   'screenshot',
   'launchApp',
   'focusApp',
+  'listApps',
 ] as const;
 
 export type PhoneToolName = (typeof phoneToolNames)[number];
@@ -107,6 +108,15 @@ export interface FocusAppToolCall {
   };
 }
 
+export interface ListAppsToolCall {
+  id: string;
+  name: 'listApps';
+  arguments: {
+    includeSystemApps?: boolean;
+    serial?: string;
+  };
+}
+
 export type PhoneToolCall =
   | TapToolCall
   | LongPressToolCall
@@ -118,7 +128,8 @@ export type PhoneToolCall =
   | WaitToolCall
   | ScreenshotToolCall
   | LaunchAppToolCall
-  | FocusAppToolCall;
+  | FocusAppToolCall
+  | ListAppsToolCall;
 
 type ToolInput = {
   id?: unknown;
@@ -246,6 +257,21 @@ export function validatePhoneToolCall(input: ToolInput): PhoneToolCall {
               : readNonEmptyString(args.appName, 'focusApp.appName'),
         },
       };
+    case 'listApps':
+      return {
+        id,
+        name: input.name,
+        arguments: {
+          includeSystemApps:
+            args.includeSystemApps === undefined
+              ? undefined
+              : readBoolean(args.includeSystemApps, 'listApps.includeSystemApps'),
+          serial:
+            args.serial === undefined
+              ? undefined
+              : readNonEmptyString(args.serial, 'listApps.serial'),
+        },
+      };
     default:
       throw new Error(`Unsupported phone tool: ${String(input.name)}`);
   }
@@ -278,6 +304,14 @@ function readPositiveNumber(value: unknown, label: string) {
 function readNonEmptyString(value: unknown, label: string) {
   if (typeof value !== 'string' || value.trim().length === 0) {
     throw new Error(`${label} must be a non-empty string`);
+  }
+
+  return value;
+}
+
+function readBoolean(value: unknown, label: string) {
+  if (typeof value !== 'boolean') {
+    throw new Error(`${label} must be a boolean`);
   }
 
   return value;

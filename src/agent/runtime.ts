@@ -76,6 +76,9 @@ async function* streamAgentRun(
   { userMessage, provider, executeTool, getObservation }: CreateAgentRunOptions,
   signal: AbortSignal,
 ): AsyncGenerator<AgentRunEvent> {
+  const runId = crypto.randomUUID();
+  let toolMessageIndex = 0;
+
   yield statusEvent('thinking', 'Agent is thinking');
 
   if (signal.aborted) {
@@ -101,8 +104,11 @@ async function* streamAgentRun(
         continue;
       }
 
+      const toolMessageId = `${runId}-${toolMessageIndex}`;
+      toolMessageIndex += 1;
+
       const toolCallMessage: AgentMessage = {
-        id: `message-${event.toolCall.id}`,
+        id: `message-${toolMessageId}-${event.toolCall.id}`,
         role: 'assistant',
         kind: 'tool-call',
         toolCall: event.toolCall,
@@ -115,7 +121,7 @@ async function* streamAgentRun(
 
       const result = await executeTool(event.toolCall);
       const resultMessage: AgentToolResultMessage = {
-        id: `result-${event.toolCall.id}`,
+        id: `result-${toolMessageId}-${event.toolCall.id}`,
         role: 'tool',
         kind: 'tool-result',
         toolCallId: event.toolCall.id,

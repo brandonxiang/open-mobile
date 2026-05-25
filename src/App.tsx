@@ -12,6 +12,7 @@ import { captureAgentObservation } from '@/agent/observations';
 import { createCommandAgentProvider } from '@/agent/providers/command';
 import {
   DEFAULT_AGENT_PROVIDER_CONFIG,
+  getDefaultAgentProviderModel,
   loadAgentProviderConfig,
   saveAgentProviderConfig,
 } from '@/agent/providers/config';
@@ -100,10 +101,11 @@ function getAssistantMaxWidth(shell: HTMLElement | null) {
 
 function formatAgentMessage(message: AgentMessage): ReviewMessage {
   if (message.kind === 'tool-call') {
+    const actionLabel = message.toolCall.name === 'listApps' ? 'ADB 操作' : '手机操作';
     return {
       key: message.id,
       role: 'ai',
-      content: `计划执行手机操作：${message.toolCall.name}`,
+      content: `计划执行${actionLabel}：${message.toolCall.name}`,
     };
   }
 
@@ -148,7 +150,7 @@ function App() {
   const support = useMemo(() => getAndroidCastSupport(), []);
   const agentProvider = useMemo(
     () =>
-      providerConfig.kind === 'openai'
+      providerConfig.kind === 'openai' || providerConfig.kind === 'deepseek'
         ? createElectronAgentProvider(providerConfig)
         : createCommandAgentProvider(),
     [providerConfig],
@@ -237,7 +239,7 @@ function App() {
     const nextConfig = {
       ...DEFAULT_AGENT_PROVIDER_CONFIG,
       ...config,
-      model: config.model.trim() || DEFAULT_AGENT_PROVIDER_CONFIG.model,
+      model: config.model.trim() || getDefaultAgentProviderModel(config.kind),
     };
     saveAgentProviderConfig(nextConfig);
     setProviderConfig(nextConfig);
