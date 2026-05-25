@@ -27,10 +27,11 @@ vp run electron:dev
 
 ### Agent Provider
 
-The app starts with the local Codex provider, which uses the machine's Codex CLI/runtime and does not need an app-level API key. Codex returns AI events that can include phone tool calls, and OpenMobile executes those calls against the connected Android device.
+The app starts with the local Codex provider, which uses the machine's Codex CLI/runtime and does not need an app-level API key. Codex returns AI events that can include phone tool calls, and OpenMobile executes those calls against the connected Android device. The default Codex model is `gpt-5.4-mini` for faster phone-control turns; you can switch the model in the UI when deeper reasoning is needed.
 
 If `codex` is not on `PATH`, set `OPENMOBILE_CODEX_PATH` before starting Electron. You can also set `OPENMOBILE_CODEX_TIMEOUT_MS` to override the default 240 second runtime timeout.
 Electron prints concise agent logs by default. Set `OPENMOBILE_AGENT_DEBUG=1` to include Codex prompt/stdout/stderr previews, or `OPENMOBILE_AGENT_LOGS=0` to disable agent logs.
+OpenMobile attempts to warm the Codex runtime through `codex remote-control start --json` on startup when the local Codex standalone daemon is available. Set `OPENMOBILE_CODEX_WARM_RUNTIME=0` to skip this. Agent logs include per-stage timings and whether a response was parsed early from stdout before Codex process shutdown.
 
 To use the OpenAI provider, configure the key in the Electron/Node environment before starting Electron:
 

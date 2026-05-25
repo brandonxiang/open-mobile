@@ -18,7 +18,7 @@ const execFileAsync = promisify(execFile);
 const providerDefaults = {
   codex: {
     label: 'Codex',
-    model: 'gpt-5.5',
+    model: 'gpt-5.4-mini',
   },
   openai: {
     label: 'OpenAI',
@@ -33,6 +33,8 @@ const providerDefaults = {
 };
 const agentLogsEnabled = process.env.OPENMOBILE_AGENT_LOGS !== '0';
 const agentDebugLogsEnabled = process.env.OPENMOBILE_AGENT_DEBUG === '1';
+const codexWarmRuntimeEnabled = process.env.OPENMOBILE_CODEX_WARM_RUNTIME !== '0';
+let codexWarmRuntimePromise;
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -185,43 +187,29 @@ function normalizeProviderEvents(value) {
 }
 
 function buildAgentPrompt(request) {
-  const observation = request.observation
-    ? JSON.stringify(
-        {
-          connected: request.observation.connected,
-          deviceLabel: request.observation.deviceLabel,
-          videoSize: request.observation.videoSize,
-          recentLogs: request.observation.recentLogs,
-          capturedAt: request.observation.capturedAt,
-          hasScreenshot: Boolean(request.observation.screenshotDataUrl),
-        },
-        null,
-        2,
-      )
-    : 'No observation is available.';
-
   return [
-    'You are OpenMobile, a mobile app review agent.',
-    'Convert the user request into a concise assistant message and zero or more safe phone tool calls.',
-    'Do not edit files, run shell commands, or answer with implementation advice. Your output controls the phone through the JSON events only.',
-    'Return ONLY JSON with this shape: {"events":[{"type":"text","content":"..."},{"type":"tool-call","toolCall":{"id":"tool-1","name":"tap","arguments":{"x":0.5,"y":0.5}}}]}',
-    'Available tools:',
-    '- tap: {x,y} normalized 0..1',
-    '- longPress: {x,y,durationMs}',
-    '- swipe: {fromX,fromY,toX,toY,durationMs}',
-    '- typeText: {text}',
-    '- pressBack: {}',
-    '- pressHome: {}',
-    '- keyPress: {key:"back"|"home"|"enter"}',
-    '- wait: {durationMs}',
-    '- screenshot: {}',
-    '- launchApp: {packageName?:"com.example.app",appName?:"App display name",activityName?:"optional.Activity"}',
-    '- focusApp: {packageName?:"com.example.app",appName?:"App display name"}',
-    '- listApps: {includeSystemApps?:boolean,serial?:string} lists installed Android packages through local adb. Default excludes system apps.',
-    'Do not call destructive tools. Ask for confirmation in text if the request is risky.',
-    `Observation: ${observation}`,
-    `User request: ${request.userMessage}`,
+    'You are OpenMobile. Output ONLY compact JSON: {"events":[{"type":"text","content":"..."},{"type":"tool-call","toolCall":{"id":"tool-1","name":"tap","arguments":{"x":0.5,"y":0.5}}}]}',
+    'Never edit files or run shell commands. Use only these phone tools:',
+    'tap{x,y}; longPress{x,y,durationMs}; swipe{fromX,fromY,toX,toY,durationMs}; typeText{text}; pressBack{}; pressHome{}; keyPress{key:"back"|"home"|"enter"}; wait{durationMs}; screenshot{}; launchApp{packageName?,appName?,activityName?}; focusApp{packageName?,appName?}; listApps{includeSystemApps?,serial?}.',
+    'Coordinates are normalized 0..1. Avoid destructive actions; ask for confirmation in text if risky.',
+    `OBS ${JSON.stringify(compactObservation(request.observation))}`,
+    `USER ${request.userMessage}`,
   ].join('\n');
+}
+
+function compactObservation(observation) {
+  if (!observation) {
+    return { available: false };
+  }
+
+  return {
+    connected: Boolean(observation.connected),
+    device: observation.deviceLabel,
+    video: observation.videoSize,
+    logs: Array.isArray(observation.recentLogs) ? observation.recentLogs.slice(-2) : [],
+    at: observation.capturedAt,
+    screenshot: Boolean(observation.screenshotDataUrl),
+  };
 }
 
 function logAgent(message, data) {
@@ -287,6 +275,30 @@ function previewText(value, maxLength = 1200) {
   return value.length > maxLength ? `${value.slice(0, maxLength)}...` : value;
 }
 
+function createTimer() {
+  const startedAt = performance.now();
+  let lastMarkAt = startedAt;
+  const marks = [];
+
+  return {
+    mark(label) {
+      const now = performance.now();
+      marks.push({
+        label,
+        deltaMs: Math.round(now - lastMarkAt),
+        totalMs: Math.round(now - startedAt),
+      });
+      lastMarkAt = now;
+    },
+    summary() {
+      return {
+        totalMs: Math.round(performance.now() - startedAt),
+        marks,
+      };
+    },
+  };
+}
+
 function parseProviderEventsFromContent(content) {
   if (typeof content !== 'string') {
     return undefined;
@@ -294,18 +306,43 @@ function parseProviderEventsFromContent(content) {
 
   const trimmed = content.trim();
   const fencedJson = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  const candidates = [trimmed, fencedJson?.[1], extractJsonObject(trimmed)].filter(Boolean);
+  const candidates = [
+    trimmed,
+    fencedJson?.[1],
+    ...extractJsonObjects(trimmed),
+    extractJsonObject(trimmed),
+  ].filter(Boolean);
 
   for (const candidate of candidates) {
     try {
       const parsed = JSON.parse(candidate);
-      return normalizeProviderEvents(parsed.events);
+      const events = normalizeProviderEvents(parsed.events);
+      if (events.length > 0) {
+        return events;
+      }
     } catch {
       // Try the next candidate.
     }
   }
 
   return undefined;
+}
+
+function parseCodexAssistantEventsFromStdout(stdoutText) {
+  if (typeof stdoutText !== 'string') {
+    return undefined;
+  }
+
+  const marker = '\ncodex\n';
+  const markerIndex = stdoutText.lastIndexOf(marker);
+  const assistantText =
+    markerIndex >= 0
+      ? stdoutText.slice(markerIndex + marker.length)
+      : stdoutText.startsWith('codex\n')
+        ? stdoutText.slice('codex\n'.length)
+        : '';
+
+  return assistantText ? parseProviderEventsFromContent(assistantText) : undefined;
 }
 
 function extractJsonObject(content) {
@@ -316,6 +353,52 @@ function extractJsonObject(content) {
   }
 
   return content.slice(firstBrace, lastBrace + 1);
+}
+
+function extractJsonObjects(content) {
+  const objects = [];
+  let start = -1;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let index = 0; index < content.length; index += 1) {
+    const char = content[index];
+
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (char === '\\') {
+        escaped = true;
+      } else if (char === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (char === '"') {
+      inString = true;
+      continue;
+    }
+
+    if (char === '{') {
+      if (depth === 0) {
+        start = index;
+      }
+      depth += 1;
+      continue;
+    }
+
+    if (char === '}' && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && start >= 0) {
+        objects.push(content.slice(start, index + 1));
+        start = -1;
+      }
+    }
+  }
+
+  return objects;
 }
 
 function runProcessWithInput(command, args, input, options = {}) {
@@ -330,6 +413,8 @@ function runProcessWithInput(command, args, input, options = {}) {
     const stderrChunks = [];
     let settled = false;
     let didTimeout = false;
+    let stdoutText = '';
+    let stderrText = '';
     const timeout =
       options.timeout && Number.isFinite(options.timeout)
         ? setTimeout(() => {
@@ -340,9 +425,23 @@ function runProcessWithInput(command, args, input, options = {}) {
 
     child.stdout.on('data', (chunk) => {
       stdoutChunks.push(chunk);
+      stdoutText += chunk.toString('utf-8');
+      options.onStdout?.(stdoutText);
+
+      if (options.resolveOnStdout) {
+        const value = options.resolveOnStdout(stdoutText);
+        if (value !== undefined && !settled) {
+          settled = true;
+          if (timeout) clearTimeout(timeout);
+          child.kill('SIGTERM');
+          resolve({ stdout: stdoutText, stderr: stderrText, earlyValue: value, early: true });
+        }
+      }
     });
     child.stderr.on('data', (chunk) => {
       stderrChunks.push(chunk);
+      stderrText += chunk.toString('utf-8');
+      options.onStderr?.(stderrText);
     });
     child.on('error', (error) => {
       if (settled) return;
@@ -355,8 +454,8 @@ function runProcessWithInput(command, args, input, options = {}) {
       settled = true;
       if (timeout) clearTimeout(timeout);
 
-      const stdout = Buffer.concat(stdoutChunks).toString('utf-8');
-      const stderr = Buffer.concat(stderrChunks).toString('utf-8');
+      const stdout = Buffer.concat(stdoutChunks).toString('utf-8') || stdoutText;
+      const stderr = Buffer.concat(stderrChunks).toString('utf-8') || stderrText;
       if (code === 0) {
         resolve({ stdout, stderr });
         return;
@@ -375,6 +474,41 @@ function runProcessWithInput(command, args, input, options = {}) {
 
     child.stdin.end(input);
   });
+}
+
+function warmCodexRuntime() {
+  if (!codexWarmRuntimeEnabled) {
+    return Promise.resolve({ ok: false, skipped: true });
+  }
+
+  if (codexWarmRuntimePromise) {
+    return codexWarmRuntimePromise;
+  }
+
+  const codexPath = process.env.OPENMOBILE_CODEX_PATH || 'codex';
+  const timer = createTimer();
+  codexWarmRuntimePromise = execFileAsync(codexPath, ['remote-control', 'start', '--json'], {
+    timeout: 15000,
+    windowsHide: true,
+  })
+    .then(({ stdout }) => {
+      timer.mark('remote-control-started');
+      logAgent('codex warm runtime ready', {
+        timing: timer.summary(),
+        stdout: previewText(stdout, 1200),
+      });
+      return { ok: true };
+    })
+    .catch((error) => {
+      timer.mark('remote-control-unavailable');
+      logAgent('codex warm runtime unavailable', {
+        timing: timer.summary(),
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return { ok: false, error };
+    });
+
+  return codexWarmRuntimePromise;
 }
 
 function getChatCompletionsProviderConfig(provider = {}) {
@@ -485,6 +619,7 @@ async function runChatCompletionsProvider(request) {
 }
 
 async function runCodexProvider(request) {
+  const timer = createTimer();
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openmobile-codex-'));
   const outputFile = path.join(tempDir, 'last-message.txt');
   const codexPath = process.env.OPENMOBILE_CODEX_PATH || 'codex';
@@ -513,40 +648,89 @@ async function runCodexProvider(request) {
   args.push('-');
 
   try {
+    void warmCodexRuntime();
+    timer.mark('warm-runtime-triggered');
+
     const prompt = buildAgentPrompt(request);
+    timer.mark('build-prompt');
     logAgent('codex start', {
       command: codexPath,
       args,
       timeout,
+      promptBytes: Buffer.byteLength(prompt, 'utf-8'),
       request: summarizeAgentRequest(request),
     });
     logAgentDebug('codex prompt', previewText(prompt, 4000));
 
-    const { stdout, stderr } = await runProcessWithInput(codexPath, args, prompt, {
-      cwd: path.resolve(__dirname, '..'),
-      timeout,
-    });
+    let firstStdoutLogged = false;
+    let firstStderrLogged = false;
+    const { stdout, stderr, earlyValue, early } = await runProcessWithInput(
+      codexPath,
+      args,
+      prompt,
+      {
+        cwd: path.resolve(__dirname, '..'),
+        timeout,
+        onStdout() {
+          if (!firstStdoutLogged) {
+            firstStdoutLogged = true;
+            timer.mark('first-stdout');
+          }
+        },
+        onStderr() {
+          if (!firstStderrLogged) {
+            firstStderrLogged = true;
+            timer.mark('first-stderr');
+          }
+        },
+        resolveOnStdout(stdoutText) {
+          const events = parseCodexAssistantEventsFromStdout(stdoutText);
+          if (!events) {
+            return undefined;
+          }
+
+          timer.mark('early-events');
+          return events;
+        },
+      },
+    );
+    timer.mark(early ? 'codex-early-return' : 'codex-exit');
     logAgentDebug('codex stdout', previewText(stdout, 4000));
     logAgentDebug('codex stderr', previewText(stderr, 4000));
 
-    const content = fs.existsSync(outputFile) ? fs.readFileSync(outputFile, 'utf-8') : stdout;
-    const events = parseProviderEventsFromContent(content);
+    const hasOutputFile = fs.existsSync(outputFile);
+    const content = hasOutputFile ? fs.readFileSync(outputFile, 'utf-8') : stdout;
+    timer.mark('read-output');
+    const events =
+      earlyValue ??
+      (hasOutputFile
+        ? parseProviderEventsFromContent(content)
+        : parseCodexAssistantEventsFromStdout(content));
+    timer.mark('parse-output');
 
     if (events) {
-      logAgent('codex events', summarizeProviderEvents(events));
+      logAgent('codex events', {
+        early: Boolean(early),
+        timing: timer.summary(),
+        events: summarizeProviderEvents(events),
+      });
       return {
         ok: true,
         events,
       };
     }
 
-    logAgent('codex returned text fallback', { content: previewText(content) });
+    logAgent('codex returned text fallback', {
+      timing: timer.summary(),
+      content: previewText(content),
+    });
     return {
       ok: true,
       events: [{ type: 'text', content: content.trim() || 'Codex runtime 没有返回内容。' }],
     };
   } catch (error) {
     logAgent('codex failed', {
+      timing: timer.summary(),
       message: error instanceof Error ? error.message : String(error),
       stdout: previewText(error?.stdout, 1200),
       stderr: previewText(error?.stderr, 1200),
@@ -815,6 +999,7 @@ void app.whenReady().then(() => {
   registerAgentIpc();
   registerAdbIpc();
   configureDevicePermissions();
+  void warmCodexRuntime();
   createWindow();
 
   app.on('activate', () => {

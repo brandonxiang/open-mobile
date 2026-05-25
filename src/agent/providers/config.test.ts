@@ -15,7 +15,7 @@ describe('agent provider config', () => {
   });
 
   it('defaults each provider to its expected model', () => {
-    expect(getDefaultAgentProviderModel('codex')).toBe('gpt-5.5');
+    expect(getDefaultAgentProviderModel('codex')).toBe('gpt-5.4-mini');
     expect(getDefaultAgentProviderModel('openai')).toBe('gpt-4.1-mini');
     expect(getDefaultAgentProviderModel('deepseek')).toBe('deepseek-v4-flash');
   });
@@ -23,7 +23,7 @@ describe('agent provider config', () => {
   it('falls back to codex for unknown provider kinds', () => {
     expect(normalizeAgentProviderConfig({ kind: 'unknown', model: '' })).toEqual({
       kind: 'codex',
-      model: 'gpt-5.5',
+      model: 'gpt-5.4-mini',
     });
   });
 });

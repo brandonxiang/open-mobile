@@ -7,11 +7,11 @@ export interface AgentProviderConfig {
 
 export const DEFAULT_AGENT_PROVIDER_CONFIG: AgentProviderConfig = {
   kind: 'codex',
-  model: 'gpt-5.5',
+  model: 'gpt-5.4-mini',
 };
 
 export const DEFAULT_AGENT_PROVIDER_MODELS: Record<AgentProviderKind, string> = {
-  codex: 'gpt-5.5',
+  codex: 'gpt-5.4-mini',
   openai: 'gpt-4.1-mini',
   deepseek: 'deepseek-v4-flash',
 };

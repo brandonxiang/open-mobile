@@ -110,7 +110,7 @@ export function AgentConversation({
         />
         <Input
           aria-label="AI model"
-          placeholder={providerConfig.kind === 'codex' ? 'gpt-5.5' : 'gpt-4.1-mini'}
+          placeholder={providerConfig.kind === 'codex' ? 'gpt-5.4-mini' : 'gpt-4.1-mini'}
           value={providerConfig.model}
           onChange={(event) =>
             onProviderConfigChange({ ...providerConfig, model: event.target.value })
