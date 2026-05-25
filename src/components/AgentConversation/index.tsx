@@ -1,15 +1,7 @@
 import { useMemo } from 'react';
-import {
-  BugOutlined,
-  CodeOutlined,
-  ControlOutlined,
-  RadarChartOutlined,
-  RobotOutlined,
-  StopOutlined,
-  UserOutlined,
-} from '@ant-design/icons';
-import { Bubble, Prompts, Sender } from '@ant-design/x';
-import type { BubbleItemType, PromptsItemType } from '@ant-design/x';
+import { ControlOutlined, RobotOutlined, StopOutlined, UserOutlined } from '@ant-design/icons';
+import { Bubble, Sender } from '@ant-design/x';
+import type { BubbleItemType } from '@ant-design/x';
 import { Avatar, Badge, Button, Input, Select, Tooltip } from 'antd';
 import type { AgentRunStatus } from '@/agent/types';
 import {
@@ -27,7 +19,6 @@ export interface AgentConversationProps {
   messages: ReviewMessage[];
   inputValue: string;
   onInputChange: (value: string) => void;
-  onPromptClick: (event: { data: PromptsItemType }) => void;
   onSubmit: (value: string) => void;
   onCancel?: () => void;
   providerConfig: AgentProviderConfig;
@@ -35,32 +26,10 @@ export interface AgentConversationProps {
   runStatus?: AgentRunStatus;
 }
 
-const prompts: PromptsItemType[] = [
-  {
-    key: 'inspect',
-    icon: <RadarChartOutlined />,
-    label: '开始页面巡检',
-    description: '布局、可访问性、控制台',
-  },
-  {
-    key: 'issue',
-    icon: <BugOutlined />,
-    label: '提炼高风险问题',
-    description: '按影响程度排序',
-  },
-  {
-    key: 'action',
-    icon: <CodeOutlined />,
-    label: '生成修复建议',
-    description: '形成可执行任务',
-  },
-];
-
 export function AgentConversation({
   messages,
   inputValue,
   onInputChange,
-  onPromptClick,
   onSubmit,
   onCancel,
   providerConfig,
@@ -127,7 +96,7 @@ export function AgentConversation({
           className="provider-select"
           value={providerConfig.kind}
           options={[
-            { label: '本地命令', value: 'command' },
+            { label: '本地 Codex', value: 'codex' },
             { label: 'OpenAI', value: 'openai' },
             { label: 'DeepSeek', value: 'deepseek' },
           ]}
@@ -141,16 +110,15 @@ export function AgentConversation({
         />
         <Input
           aria-label="AI model"
-          disabled={providerConfig.kind === 'command'}
-          placeholder="gpt-4.1-mini"
+          placeholder={providerConfig.kind === 'codex' ? 'gpt-5.5' : 'gpt-4.1-mini'}
           value={providerConfig.model}
           onChange={(event) =>
             onProviderConfigChange({ ...providerConfig, model: event.target.value })
           }
         />
         <span className="provider-hint">
-          {providerConfig.kind === 'command'
-            ? '不需要 key，规则解析后直接控制手机'
+          {providerConfig.kind === 'codex'
+            ? '使用本机 Codex runtime 输出 AI 指令，不需要 API key'
             : 'Key 读取 Electron/Node 环境变量，不进入前端'}
         </span>
       </div>
@@ -158,8 +126,6 @@ export function AgentConversation({
       <div className="conversation-frame">
         <Bubble.List className="conversation-list" items={messages} role={bubbleRoles} autoScroll />
       </div>
-
-      <Prompts className="prompt-strip" items={prompts} onItemClick={onPromptClick} wrap />
 
       <Sender
         className="review-sender"

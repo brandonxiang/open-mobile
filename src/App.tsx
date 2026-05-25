@@ -5,11 +5,9 @@ import type {
 } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { XProvider } from '@ant-design/x';
-import type { PromptsItemType } from '@ant-design/x';
 import { ConfigProvider } from 'antd';
 import type { AgentMessage } from '@/agent/types';
 import { captureAgentObservation } from '@/agent/observations';
-import { createCommandAgentProvider } from '@/agent/providers/command';
 import {
   DEFAULT_AGENT_PROVIDER_CONFIG,
   getDefaultAgentProviderModel,
@@ -35,12 +33,6 @@ import type {
 } from '@/services/androidCast';
 import { executePhoneToolCall } from '@/services/phoneControl';
 import './App.scss';
-
-const promptCopy: Record<string, string> = {
-  inspect: '检查当前投屏页面的可访问性、布局和关键用户路径。',
-  issue: '列出这台手机目标页面上最可能影响转化的三个问题。',
-  action: '生成一组可执行的修复建议，并按优先级排序。',
-};
 
 const initialMessages: ReviewMessage[] = [
   {
@@ -149,10 +141,7 @@ function App() {
   const sessionRef = useRef<AndroidCastSession | null>(null);
   const support = useMemo(() => getAndroidCastSupport(), []);
   const agentProvider = useMemo(
-    () =>
-      providerConfig.kind === 'openai' || providerConfig.kind === 'deepseek'
-        ? createElectronAgentProvider(providerConfig)
-        : createCommandAgentProvider(),
+    () => createElectronAgentProvider(providerConfig),
     [providerConfig],
   );
   const executeAgentTool = useCallback(
@@ -227,12 +216,6 @@ function App() {
 
     void agentRun.submit(content);
     setInputValue('');
-  };
-
-  const handlePromptClick = ({ data }: { data: PromptsItemType }) => {
-    submitMessage(
-      promptCopy[data.key] ?? (typeof data.label === 'string' ? data.label : '开始审查'),
-    );
   };
 
   const handleProviderConfigChange = (config: AgentProviderConfig) => {
@@ -428,7 +411,6 @@ function App() {
             onInputChange={setInputValue}
             onCancel={agentRun.cancel}
             onProviderConfigChange={handleProviderConfigChange}
-            onPromptClick={handlePromptClick}
             onSubmit={submitMessage}
             providerConfig={providerConfig}
             runStatus={agentRun.status}

@@ -6,7 +6,6 @@ import { DEFAULT_AGENT_PROVIDER_CONFIG } from '@/agent/providers/config';
 const baseProps = {
   providerConfig: DEFAULT_AGENT_PROVIDER_CONFIG,
   onProviderConfigChange: vi.fn(),
-  onPromptClick: vi.fn(),
   onSubmit: vi.fn(),
 };
 
@@ -29,7 +28,6 @@ describe('components/AgentConversation', () => {
 
     expect(screen.getByText('OpenMobile')).toBeInTheDocument();
     expect(screen.getByText('移动端实时审查台')).toBeInTheDocument();
-    expect(screen.getByText('开始页面巡检')).toBeInTheDocument();
     expect(
       screen.getByPlaceholderText('输入审查目标，例如：检查支付页按钮和错误态'),
     ).toBeInTheDocument();

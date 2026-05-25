@@ -128,7 +128,6 @@
 .agent-run-actions,
 .provider-config,
 .conversation-frame,
-.prompt-strip,
 .review-sender,
 .conversation-action-row,
 .target-actions,
@@ -138,8 +137,7 @@
 .ant-btn,
 .ant-input,
 .ant-select,
-.ant-bubble,
-.ant-prompts-item {
+.ant-bubble {
   -webkit-app-region: no-drag;
 }
 
@@ -260,39 +258,6 @@ h2 {
   flex: 0 0 auto;
 }
 
-.prompt-strip {
-  margin-top: 14px;
-}
-
-.prompt-strip .ant-prompts-list {
-  gap: 6px;
-}
-
-.prompt-strip .ant-prompts-item {
-  border-color: transparent;
-  background: rgba(255, 255, 255, 0.58);
-  color: var(--color-text);
-  transition:
-    transform 140ms ease,
-    background-color 140ms ease,
-    border-color 140ms ease;
-}
-
-.prompt-strip .ant-prompts-label,
-.prompt-strip .ant-prompts-desc {
-  color: var(--color-text-muted) !important;
-}
-
-.prompt-strip .ant-prompts-desc {
-  color: var(--color-text-soft) !important;
-}
-
-.prompt-strip .ant-prompts-item:hover {
-  border-color: transparent;
-  background: var(--color-primary-soft);
-}
-
-.prompt-strip .ant-prompts-item:active,
 .target-actions .ant-btn:active {
   transform: scale(0.96);
 }

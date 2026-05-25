@@ -1,4 +1,4 @@
-export type AgentProviderKind = 'command' | 'openai' | 'deepseek';
+export type AgentProviderKind = 'codex' | 'openai' | 'deepseek';
 
 export interface AgentProviderConfig {
   kind: AgentProviderKind;
@@ -6,12 +6,12 @@ export interface AgentProviderConfig {
 }
 
 export const DEFAULT_AGENT_PROVIDER_CONFIG: AgentProviderConfig = {
-  kind: 'command',
-  model: 'gpt-4.1-mini',
+  kind: 'codex',
+  model: 'gpt-5.5',
 };
 
 export const DEFAULT_AGENT_PROVIDER_MODELS: Record<AgentProviderKind, string> = {
-  command: 'gpt-4.1-mini',
+  codex: 'gpt-5.5',
   openai: 'gpt-4.1-mini',
   deepseek: 'deepseek-v4-flash',
 };
@@ -47,7 +47,10 @@ export function normalizeAgentProviderConfig(value: unknown): AgentProviderConfi
   }
 
   const config = value as Partial<AgentProviderConfig>;
-  const kind = config.kind === 'openai' || config.kind === 'deepseek' ? config.kind : 'command';
+  const kind =
+    config.kind === 'codex' || config.kind === 'openai' || config.kind === 'deepseek'
+      ? config.kind
+      : 'codex';
   const model =
     typeof config.model === 'string' && config.model.trim()
       ? config.model.trim()
