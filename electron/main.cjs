@@ -1,12 +1,18 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const fs = require('node:fs');
-const os = require('node:os');
-const { execFile, spawn } = require('node:child_process');
+const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { app, BrowserWindow, ipcMain, net, protocol, shell, session } = require('electron');
 
+let piAuthStorage;
+let piModelRegistry;
+let piInitPromise;
+
 loadDotEnvFile(path.resolve(__dirname, '../.env'));
+
+// 将 OpenMobile 自定义环境变量映射到 pi SDK 能识别的标准变量名
+mapOpenMobileEnvToStandard();
 
 const appName = 'OpenMobile';
 const appScheme = 'openmobile';
@@ -15,26 +21,8 @@ const appUrl = `${appScheme}://${appHost}/`;
 const distRoot = path.resolve(__dirname, '../dist');
 const devServerUrl = process.env.ELECTRON_RENDERER_URL;
 const execFileAsync = promisify(execFile);
-const providerDefaults = {
-  codex: {
-    label: 'Codex',
-    model: 'gpt-5.4-mini',
-  },
-  openai: {
-    label: 'OpenAI',
-    model: 'gpt-4.1-mini',
-    baseUrl: 'https://api.openai.com/v1',
-  },
-  deepseek: {
-    label: 'DeepSeek',
-    model: 'deepseek-v4-flash',
-    baseUrl: 'https://api.deepseek.com',
-  },
-};
 const agentLogsEnabled = process.env.OPENMOBILE_AGENT_LOGS !== '0';
 const agentDebugLogsEnabled = process.env.OPENMOBILE_AGENT_DEBUG === '1';
-const codexWarmRuntimeEnabled = process.env.OPENMOBILE_CODEX_WARM_RUNTIME !== '0';
-let codexWarmRuntimePromise;
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -89,6 +77,33 @@ function loadDotEnvFile(filePath) {
     }
 
     process.env[key] = rawValue.replace(/^(['"])(.*)\1$/, '$2');
+  }
+}
+
+/**
+ * 将 OpenMobile 自定义前缀的环境变量映射到 pi SDK 识别的标准变量名。
+ * pi SDK 的 AuthStorage 按优先级查找：
+ *   1. setRuntimeApiKey 显式设置
+ *   2. ~/.pi/agent/auth.json 凭据文件
+ *   3. 标准环境变量 (DEEPSEEK_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY ...)
+ *   4. models.json 自定义 provider
+ * 这里把 OPENMOBILE_* 自定义键映射为标准键，使其能被 pi 的 env 回退机制识别。
+ */
+function mapOpenMobileEnvToStandard() {
+  const envMappings = [
+    ['OPENMOBILE_DEEPSEEK_API_KEY', 'DEEPSEEK_API_KEY'],
+    ['OPENMOBILE_AI_API_KEY', 'OPENAI_API_KEY'],
+  ];
+
+  for (const [customKey, standardKey] of envMappings) {
+    if (process.env[customKey] && !process.env[standardKey]) {
+      process.env[standardKey] = process.env[customKey];
+    }
+  }
+
+  // 通用回退：如果只设了 OPENMOBILE_AI_API_KEY，也复制到 OPENAI_API_KEY
+  if (process.env.OPENMOBILE_AI_API_KEY && !process.env.OPENAI_API_KEY) {
+    process.env.OPENAI_API_KEY = process.env.OPENMOBILE_AI_API_KEY;
   }
 }
 
@@ -328,22 +343,7 @@ function parseProviderEventsFromContent(content) {
   return undefined;
 }
 
-function parseCodexAssistantEventsFromStdout(stdoutText) {
-  if (typeof stdoutText !== 'string') {
-    return undefined;
-  }
 
-  const marker = '\ncodex\n';
-  const markerIndex = stdoutText.lastIndexOf(marker);
-  const assistantText =
-    markerIndex >= 0
-      ? stdoutText.slice(markerIndex + marker.length)
-      : stdoutText.startsWith('codex\n')
-        ? stdoutText.slice('codex\n'.length)
-        : '';
-
-  return assistantText ? parseProviderEventsFromContent(assistantText) : undefined;
-}
 
 function extractJsonObject(content) {
   const firstBrace = content.indexOf('{');
@@ -401,170 +401,276 @@ function extractJsonObjects(content) {
   return objects;
 }
 
-function runProcessWithInput(command, args, input, options = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd: options.cwd,
-      env: options.env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-    const stdoutChunks = [];
-    const stderrChunks = [];
-    let settled = false;
-    let didTimeout = false;
-    let stdoutText = '';
-    let stderrText = '';
-    const timeout =
-      options.timeout && Number.isFinite(options.timeout)
-        ? setTimeout(() => {
-            didTimeout = true;
-            child.kill('SIGTERM');
-          }, options.timeout)
-        : undefined;
 
-    child.stdout.on('data', (chunk) => {
-      stdoutChunks.push(chunk);
-      stdoutText += chunk.toString('utf-8');
-      options.onStdout?.(stdoutText);
 
-      if (options.resolveOnStdout) {
-        const value = options.resolveOnStdout(stdoutText);
-        if (value !== undefined && !settled) {
-          settled = true;
-          if (timeout) clearTimeout(timeout);
-          child.kill('SIGTERM');
-          resolve({ stdout: stdoutText, stderr: stderrText, earlyValue: value, early: true });
-        }
+async function initPiSdk() {
+  if (piInitPromise) {
+    return piInitPromise;
+  }
+
+  piInitPromise = (async () => {
+    try {
+      const piModule = await Function('return import("@earendil-works/pi-coding-agent")')();
+      piAuthStorage = piModule.AuthStorage.create();
+
+      // 将 OpenMobile 环境变量显式注册到 pi 凭据存储（最高优先级，不依赖 env 回退）
+      if (process.env.OPENMOBILE_DEEPSEEK_API_KEY) {
+        piAuthStorage.setRuntimeApiKey('deepseek', process.env.OPENMOBILE_DEEPSEEK_API_KEY);
       }
-    });
-    child.stderr.on('data', (chunk) => {
-      stderrChunks.push(chunk);
-      stderrText += chunk.toString('utf-8');
-      options.onStderr?.(stderrText);
-    });
-    child.on('error', (error) => {
-      if (settled) return;
-      settled = true;
-      if (timeout) clearTimeout(timeout);
-      reject(error);
-    });
-    child.on('close', (code, signal) => {
-      if (settled) return;
-      settled = true;
-      if (timeout) clearTimeout(timeout);
-
-      const stdout = Buffer.concat(stdoutChunks).toString('utf-8') || stdoutText;
-      const stderr = Buffer.concat(stderrChunks).toString('utf-8') || stderrText;
-      if (code === 0) {
-        resolve({ stdout, stderr });
-        return;
+      if (process.env.OPENMOBILE_AI_API_KEY) {
+        piAuthStorage.setRuntimeApiKey('openai', process.env.OPENMOBILE_AI_API_KEY);
+      }
+      if (process.env.ANTHROPIC_API_KEY) {
+        piAuthStorage.setRuntimeApiKey('anthropic', process.env.ANTHROPIC_API_KEY);
       }
 
-      const reason = didTimeout
-        ? `timed out after ${options.timeout}ms`
-        : `exited with code ${code ?? 'unknown'}${signal ? ` and signal ${signal}` : ''}`;
-      const error = new Error(`${command} ${reason}: ${stderr.trim() || stdout.trim()}`);
-      error.code = code;
-      error.signal = signal;
-      error.stdout = stdout;
-      error.stderr = stderr;
-      reject(error);
-    });
+      piModelRegistry = piModule.ModelRegistry.create(piAuthStorage);
+      logAgent('pi SDK initialized');
+    } catch (error) {
+      logAgent('pi SDK init failed', { message: error instanceof Error ? error.message : String(error) });
+      piAuthStorage = undefined;
+      piModelRegistry = undefined;
+    }
+  })();
 
-    child.stdin.end(input);
-  });
+  return piInitPromise;
 }
 
-function warmCodexRuntime() {
-  if (!codexWarmRuntimeEnabled) {
-    return Promise.resolve({ ok: false, skipped: true });
+async function getPiCredential(providerId) {
+  if (!piAuthStorage) {
+    logAgent('getPiCredential: piAuthStorage not initialized');
+    return fallbackEnvCredential(providerId);
   }
 
-  if (codexWarmRuntimePromise) {
-    return codexWarmRuntimePromise;
+  try {
+    const credential = await piAuthStorage.getCredential(providerId);
+    logAgent(`getPiCredential: pi returned ${credential ? 'credential' : 'undefined'} for ${providerId}`);
+    if (credential) return credential;
+  } catch (error) {
+    logAgent(`getPiCredential: pi error for ${providerId}`, { message: error instanceof Error ? error.message : String(error) });
   }
 
-  const codexPath = process.env.OPENMOBILE_CODEX_PATH || 'codex';
-  const timer = createTimer();
-  codexWarmRuntimePromise = execFileAsync(codexPath, ['remote-control', 'start', '--json'], {
-    timeout: 15000,
-    windowsHide: true,
-  })
-    .then(({ stdout }) => {
-      timer.mark('remote-control-started');
-      logAgent('codex warm runtime ready', {
-        timing: timer.summary(),
-        stdout: previewText(stdout, 1200),
-      });
-      return { ok: true };
-    })
-    .catch((error) => {
-      timer.mark('remote-control-unavailable');
-      logAgent('codex warm runtime unavailable', {
-        timing: timer.summary(),
-        message: error instanceof Error ? error.message : String(error),
-      });
-      return { ok: false, error };
-    });
-
-  return codexWarmRuntimePromise;
+  // pi SDK 没找到 → 回退到直接读环境变量
+  return fallbackEnvCredential(providerId);
 }
 
-function getChatCompletionsProviderConfig(provider = {}) {
-  const defaults = providerDefaults[provider.kind] ?? providerDefaults.openai;
-
-  if (provider.kind === 'deepseek') {
-    return {
-      label: defaults.label,
-      apiKey:
-        process.env.OPENMOBILE_DEEPSEEK_API_KEY ||
-        process.env.DEEPSEEK_API_KEY ||
-        process.env.OPENMOBILE_AI_API_KEY,
-      model:
-        provider.model ||
-        process.env.OPENMOBILE_DEEPSEEK_MODEL ||
-        process.env.OPENMOBILE_AI_MODEL ||
-        defaults.model,
-      baseUrl:
-        process.env.OPENMOBILE_DEEPSEEK_BASE_URL ||
-        process.env.OPENMOBILE_AI_BASE_URL ||
-        defaults.baseUrl,
-      missingCredentialMessage:
-        '缺少 OPENMOBILE_DEEPSEEK_API_KEY、DEEPSEEK_API_KEY 或 OPENMOBILE_AI_API_KEY。请在 Electron/Node 环境变量里配置。',
-    };
-  }
-
-  return {
-    label: defaults.label,
-    apiKey: process.env.OPENMOBILE_AI_API_KEY || process.env.OPENAI_API_KEY,
-    model: provider.model || process.env.OPENMOBILE_AI_MODEL || defaults.model,
-    baseUrl: process.env.OPENMOBILE_AI_BASE_URL || defaults.baseUrl,
-    missingCredentialMessage:
-      '缺少 OPENMOBILE_AI_API_KEY 或 OPENAI_API_KEY。请在 Electron/Node 环境变量里配置。',
+/**
+ * 直接读取环境变量作为凭据回退。
+ * pi SDK 内部有 env 回退机制，但 Electron 进程可能路径不同，这里做最后兜底。
+ */
+function fallbackEnvCredential(providerId) {
+  const envKeys = {
+    deepseek: ['OPENMOBILE_DEEPSEEK_API_KEY', 'DEEPSEEK_API_KEY'],
+    openai: ['OPENMOBILE_AI_API_KEY', 'OPENAI_API_KEY'],
+    anthropic: ['ANTHROPIC_API_KEY'],
   };
+
+  const keys = envKeys[providerId] ?? [];
+  for (const key of keys) {
+    if (process.env[key]) {
+      logAgent(`fallbackEnvCredential: found ${key} for ${providerId}`);
+      return process.env[key];
+    }
+  }
+
+  logAgent(`fallbackEnvCredential: no env var found for ${providerId}, checked ${keys.join(', ')}`);
+  return undefined;
 }
 
-async function runChatCompletionsProvider(request) {
-  const providerConfig = getChatCompletionsProviderConfig(request.provider);
-  const apiKey = providerConfig.apiKey;
-  if (!apiKey) {
+async function resolvePiModel(modelName) {
+  if (!piModelRegistry) {
+    logAgent('resolvePiModel: piModelRegistry not initialized');
+    return undefined;
+  }
+
+  const trimmed = (modelName || '').trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  try {
+    const available = await piModelRegistry.getAvailable();
+    logAgent(`resolvePiModel: ${available.length} available models, looking for "${trimmed}"`);
+    if (available.length === 0) {
+      return undefined;
+    }
+
+    const found = available.find(
+      (m) => m.id === trimmed || `${m.provider}/${m.id}` === trimmed,
+    );
+    if (found) {
+      logAgent(`resolvePiModel: found ${found.provider}/${found.id}`);
+    } else {
+      logAgent(`resolvePiModel: not found, available: ${available.map(m => `${m.provider}/${m.id}`).join(', ')}`);
+    }
+    return found;
+  } catch (error) {
+    logAgent('resolvePiModel: error', { message: error instanceof Error ? error.message : String(error) });
+    return undefined;
+  }
+}
+
+async function runPiProvider(request) {
+  const timer = createTimer();
+  const modelName = typeof request.provider?.model === 'string' ? request.provider.model.trim() : '';
+
+  timer.mark('init-pi');
+
+  // 确保 pi SDK 已初始化
+  await initPiSdk();
+
+  const piModel = await resolvePiModel(modelName);
+  if (!piModel) {
     return {
       ok: false,
-      error: providerConfig.missingCredentialMessage,
+      error: modelName
+        ? `Pi Agent 未找到可用模型：${modelName}。请确认已在 pi 中配置凭据（/login 或环境变量）。`
+        : 'Pi Agent 没有可用的模型。请先在终端运行 `pi` 配置凭据（/login 或环境变量）。',
     };
   }
 
-  const response = await fetch(`${providerConfig.baseUrl.replace(/\/$/, '')}/chat/completions`, {
+  timer.mark('resolve-model');
+
+  const credential = await getPiCredential(piModel.provider);
+  if (!credential) {
+    return {
+      ok: false,
+      error: `Pi Agent 没有找到 ${piModel.provider} 的 API key。请先在终端运行 \`pi\` 并 /login 或设置环境变量。`,
+    };
+  }
+
+  timer.mark('resolve-credential');
+
+  const prompt = buildAgentPrompt(request);
+  timer.mark('build-prompt');
+
+  logAgent('pi provider start', {
+    provider: piModel.provider,
+    model: piModel.id,
+    request: summarizeAgentRequest(request),
+  });
+  logAgentDebug('pi prompt', previewText(prompt, 4000));
+
+  try {
+    const events = await callPiProviderApi(piModel, credential, prompt, timer);
+    if (!events) {
+      return {
+        ok: false,
+        error: 'Pi Agent API 返回空响应。',
+      };
+    }
+
+    logAgent('pi provider events', {
+      timing: timer.summary(),
+      events: summarizeProviderEvents(events),
+    });
+    return { ok: true, events };
+  } catch (error) {
+    logAgent('pi provider failed', {
+      timing: timer.summary(),
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Pi Agent API 调用失败。',
+    };
+  }
+}
+
+async function callPiProviderApi(piModel, credential, prompt, timer) {
+  const provider = piModel.provider;
+  const model = piModel.id;
+
+  if (provider === 'anthropic') {
+    return callAnthropicApi(credential, model, prompt, timer);
+  }
+
+  return callOpenAiCompatibleApi(credential, provider, model, prompt, timer);
+}
+
+async function callAnthropicApi(credential, model, prompt, timer) {
+  const apiKey = typeof credential === 'string' ? credential : credential?.apiKey;
+  const baseUrl =
+    process.env.OPENMOBILE_ANTHROPIC_BASE_URL || 'https://api.anthropic.com/v1';
+
+  const systemPrompt = [
+    'You are OpenMobile. You control an Android phone. Output ONLY valid JSON with an "events" array.',
+    'Each event is either {"type":"text","content":"..."} or {"type":"tool-call","toolCall":{"id":"tool-1","name":"tap","arguments":{"x":0.5,"y":0.5}}}.',
+    'Never edit files or run shell commands. Use only these phone tools:',
+    'tap{x,y}; longPress{x,y,durationMs}; swipe{fromX,fromY,toX,toY,durationMs}; typeText{text}; pressBack{}; pressHome{}; keyPress{key:"back"|"home"|"enter"}; wait{durationMs}; screenshot{}; launchApp{packageName?,appName?,activityName?}; focusApp{packageName?,appName?}; listApps{includeSystemApps?,serial?}.',
+    'Coordinates are normalized 0..1. Avoid destructive actions; ask for confirmation in text if risky.',
+  ].join('\n');
+
+  const response = await fetch(`${baseUrl.replace(/\/$/, '')}/messages`, {
+    method: 'POST',
+    headers: {
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 4096,
+      temperature: 0.2,
+      system: systemPrompt,
+      messages: [
+        {
+          role: 'user',
+          content: prompt,
+        },
+      ],
+    }),
+  });
+  timer.mark('api-call');
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(`Anthropic API 请求失败：${response.status} ${text.slice(0, 240)}`);
+  }
+
+  const payload = await response.json();
+  const content = payload?.content?.[0]?.text;
+  if (typeof content !== 'string') {
+    return undefined;
+  }
+
+  const events = parseProviderEventsFromContent(content);
+  if (events) {
+    return events;
+  }
+
+  return [{ type: 'text', content: content.trim() || 'Anthropic API 没有返回内容。' }];
+}
+
+async function callOpenAiCompatibleApi(credential, provider, model, prompt, timer) {
+  const apiKey = typeof credential === 'string' ? credential : credential?.apiKey;
+  const baseUrlEnvMap = {
+    openai: 'OPENMOBILE_OPENAI_BASE_URL',
+    deepseek: 'OPENMOBILE_DEEPSEEK_BASE_URL',
+  };
+  const envKey = baseUrlEnvMap[provider];
+  const defaultBaseUrls = {
+    openai: 'https://api.openai.com/v1',
+    deepseek: 'https://api.deepseek.com',
+    github: 'https://api.githubcopilot.com',
+  };
+  const baseUrl =
+    (envKey && process.env[envKey]) ||
+    process.env.OPENMOBILE_AI_BASE_URL ||
+    defaultBaseUrls[provider] ||
+    `https://api.${provider}.com`;
+
+  const response = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
+      ...(provider === 'github' ? { 'Copilot-Integration-Id': 'vscode-chat' } : {}),
     },
     body: JSON.stringify({
-      model: providerConfig.model,
+      model,
       temperature: 0.2,
-      response_format: { type: 'json_object' },
+      response_format: provider === 'github' ? undefined : { type: 'json_object' },
       messages: [
         {
           role: 'system',
@@ -572,191 +678,53 @@ async function runChatCompletionsProvider(request) {
         },
         {
           role: 'user',
-          content: buildAgentPrompt(request),
+          content: prompt,
         },
       ],
     }),
   });
+  timer.mark('api-call');
 
   if (!response.ok) {
     const text = await response.text().catch(() => '');
-    return {
-      ok: false,
-      error: `${providerConfig.label} provider 请求失败：${response.status} ${text.slice(0, 240)}`,
-    };
+    throw new Error(`${provider} API 请求失败：${response.status} ${text.slice(0, 240)}`);
   }
 
   const payload = await response.json();
   const content = payload?.choices?.[0]?.message?.content;
   if (typeof content !== 'string') {
-    return { ok: false, error: `${providerConfig.label} provider 没有返回可解析的文本。` };
+    return undefined;
   }
 
   try {
     const parsed = JSON.parse(content);
     const events = normalizeProviderEvents(parsed.events);
-    logAgent('chat provider events', summarizeProviderEvents(events));
-    return {
-      ok: true,
-      events,
-    };
+    if (events.length > 0) {
+      return events;
+    }
   } catch {
-    const events = parseProviderEventsFromContent(content);
-    if (events) {
-      logAgent('chat provider events', summarizeProviderEvents(events));
-      return {
-        ok: true,
-        events,
-      };
-    }
-
-    logAgent('chat provider returned text fallback', { content: previewText(content) });
-    return {
-      ok: true,
-      events: [{ type: 'text', content }],
-    };
+    // Not JSON, try to extract
   }
-}
 
-async function runCodexProvider(request) {
-  const timer = createTimer();
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openmobile-codex-'));
-  const outputFile = path.join(tempDir, 'last-message.txt');
-  const codexPath = process.env.OPENMOBILE_CODEX_PATH || 'codex';
-  const timeout = Number(process.env.OPENMOBILE_CODEX_TIMEOUT_MS) || 240000;
-  const model = typeof request.provider?.model === 'string' ? request.provider.model.trim() : '';
-  const args = [
-    '-a',
-    'never',
-    'exec',
-    '--ephemeral',
-    '--skip-git-repo-check',
-    '--ignore-rules',
-    '--sandbox',
-    'read-only',
-    '--color',
-    'never',
-    '-C',
-    path.resolve(__dirname, '..'),
-    '-o',
-    outputFile,
-  ];
-
-  if (model) {
-    args.push('-m', model);
+  const events = parseProviderEventsFromContent(content);
+  if (events) {
+    return events;
   }
-  args.push('-');
 
-  try {
-    void warmCodexRuntime();
-    timer.mark('warm-runtime-triggered');
-
-    const prompt = buildAgentPrompt(request);
-    timer.mark('build-prompt');
-    logAgent('codex start', {
-      command: codexPath,
-      args,
-      timeout,
-      promptBytes: Buffer.byteLength(prompt, 'utf-8'),
-      request: summarizeAgentRequest(request),
-    });
-    logAgentDebug('codex prompt', previewText(prompt, 4000));
-
-    let firstStdoutLogged = false;
-    let firstStderrLogged = false;
-    const { stdout, stderr, earlyValue, early } = await runProcessWithInput(
-      codexPath,
-      args,
-      prompt,
-      {
-        cwd: path.resolve(__dirname, '..'),
-        timeout,
-        onStdout() {
-          if (!firstStdoutLogged) {
-            firstStdoutLogged = true;
-            timer.mark('first-stdout');
-          }
-        },
-        onStderr() {
-          if (!firstStderrLogged) {
-            firstStderrLogged = true;
-            timer.mark('first-stderr');
-          }
-        },
-        resolveOnStdout(stdoutText) {
-          const events = parseCodexAssistantEventsFromStdout(stdoutText);
-          if (!events) {
-            return undefined;
-          }
-
-          timer.mark('early-events');
-          return events;
-        },
-      },
-    );
-    timer.mark(early ? 'codex-early-return' : 'codex-exit');
-    logAgentDebug('codex stdout', previewText(stdout, 4000));
-    logAgentDebug('codex stderr', previewText(stderr, 4000));
-
-    const hasOutputFile = fs.existsSync(outputFile);
-    const content = hasOutputFile ? fs.readFileSync(outputFile, 'utf-8') : stdout;
-    timer.mark('read-output');
-    const events =
-      earlyValue ??
-      (hasOutputFile
-        ? parseProviderEventsFromContent(content)
-        : parseCodexAssistantEventsFromStdout(content));
-    timer.mark('parse-output');
-
-    if (events) {
-      logAgent('codex events', {
-        early: Boolean(early),
-        timing: timer.summary(),
-        events: summarizeProviderEvents(events),
-      });
-      return {
-        ok: true,
-        events,
-      };
-    }
-
-    logAgent('codex returned text fallback', {
-      timing: timer.summary(),
-      content: previewText(content),
-    });
-    return {
-      ok: true,
-      events: [{ type: 'text', content: content.trim() || 'Codex runtime 没有返回内容。' }],
-    };
-  } catch (error) {
-    logAgent('codex failed', {
-      timing: timer.summary(),
-      message: error instanceof Error ? error.message : String(error),
-      stdout: previewText(error?.stdout, 1200),
-      stderr: previewText(error?.stderr, 1200),
-    });
-    throw error;
-  } finally {
-    fs.rmSync(tempDir, { recursive: true, force: true });
-  }
+  return [{ type: 'text', content }];
 }
 
 function registerAgentIpc() {
   ipcMain.handle('agent:run', async (_event, request = {}) => {
-    const supportedProviderKinds = new Set(['codex', 'openai', 'deepseek']);
-    if (!supportedProviderKinds.has(request.provider?.kind)) {
+    if (request.provider?.kind !== 'pi') {
       return {
         ok: false,
-        error: '当前 Electron provider 只支持本地 Codex、OpenAI 和 DeepSeek。请选择可用 provider。',
+        error: '当前仅支持 Pi Agent。请使用 Pi Agent provider。',
       };
     }
 
     try {
-      if (request.provider?.kind === 'codex') {
-        return await runCodexProvider(request);
-      }
-
-      return await runChatCompletionsProvider(request);
+      return await runPiProvider(request);
     } catch (error) {
       return {
         ok: false,
@@ -999,7 +967,7 @@ void app.whenReady().then(() => {
   registerAgentIpc();
   registerAdbIpc();
   configureDevicePermissions();
-  void warmCodexRuntime();
+  void initPiSdk();
   createWindow();
 
   app.on('activate', () => {

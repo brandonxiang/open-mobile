@@ -16,6 +16,13 @@ export function useAgentRun({ provider, executeTool, getObservation }: UseAgentR
   const [status, setStatus] = useState<AgentRunStatus>('idle');
   const activeRunRef = useRef<ReturnType<typeof createAgentRun> | undefined>(undefined);
 
+  const reset = useCallback(() => {
+    activeRunRef.current?.cancel();
+    activeRunRef.current = undefined;
+    setMessages([]);
+    setStatus('idle');
+  }, []);
+
   const submit = useCallback(
     async (content: string) => {
       const trimmed = content.trim();
@@ -41,6 +48,7 @@ export function useAgentRun({ provider, executeTool, getObservation }: UseAgentR
       for await (const event of run.events) {
         if (event.type === 'status') {
           setStatus(event.status);
+          continue;
         }
 
         setMessages((current) => [...current, event.message]);
@@ -58,5 +66,6 @@ export function useAgentRun({ provider, executeTool, getObservation }: UseAgentR
     status,
     submit,
     cancel,
+    reset,
   };
 }

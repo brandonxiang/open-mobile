@@ -2,13 +2,9 @@ import { useMemo } from 'react';
 import { ControlOutlined, RobotOutlined, StopOutlined, UserOutlined } from '@ant-design/icons';
 import { Bubble, Sender } from '@ant-design/x';
 import type { BubbleItemType } from '@ant-design/x';
-import { Avatar, Badge, Button, Input, Select, Tooltip } from 'antd';
+import { Avatar, Badge, Button, Input, Tooltip } from 'antd';
 import type { AgentRunStatus } from '@/agent/types';
-import {
-  getDefaultAgentProviderModel,
-  type AgentProviderConfig,
-  type AgentProviderKind,
-} from '@/agent/providers/config';
+import { type AgentProviderConfig } from '@/agent/providers/config';
 
 export type ReviewMessage = BubbleItemType & {
   key: string;
@@ -91,35 +87,17 @@ export function AgentConversation({
       </div>
 
       <div className="provider-config" aria-label="Agent provider 配置">
-        <Select
-          aria-label="选择 Agent provider"
-          className="provider-select"
-          value={providerConfig.kind}
-          options={[
-            { label: '本地 Codex', value: 'codex' },
-            { label: 'OpenAI', value: 'openai' },
-            { label: 'DeepSeek', value: 'deepseek' },
-          ]}
-          onChange={(kind: AgentProviderKind) =>
-            onProviderConfigChange({
-              ...providerConfig,
-              kind,
-              model: getDefaultAgentProviderModel(kind),
-            })
-          }
-        />
+        <span className="provider-label">Pi Agent</span>
         <Input
           aria-label="AI model"
-          placeholder={providerConfig.kind === 'codex' ? 'gpt-5.4-mini' : 'gpt-4.1-mini'}
+          placeholder="claude-sonnet-4-5"
           value={providerConfig.model}
           onChange={(event) =>
             onProviderConfigChange({ ...providerConfig, model: event.target.value })
           }
         />
         <span className="provider-hint">
-          {providerConfig.kind === 'codex'
-            ? '使用本机 Codex runtime 输出 AI 指令，不需要 API key'
-            : 'Key 读取 Electron/Node 环境变量，不进入前端'}
+          使用 Pi Agent SDK 管理凭据和模型，支持 Anthropic / OpenAI / DeepSeek / GitHub Copilot 等
         </span>
       </div>
 

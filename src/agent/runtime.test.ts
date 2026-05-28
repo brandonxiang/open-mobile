@@ -122,7 +122,9 @@ describe('agent runtime', () => {
     });
 
     const events = await collectEvents(run);
-    const messageIds = events.map((event) => event.message.id);
+    const messageIds = events
+      .filter((event) => 'message' in event)
+      .map((event) => event.message.id);
 
     expect(new Set(messageIds).size).toBe(messageIds.length);
     expect(

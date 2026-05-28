@@ -31,7 +31,7 @@ describe('components/AgentConversation', () => {
     expect(
       screen.getByPlaceholderText('输入审查目标，例如：检查支付页按钮和错误态'),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText('选择 Agent provider')).toBeInTheDocument();
+    expect(screen.getByText('Pi Agent')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '发送' })).toBeDisabled();
   });
 

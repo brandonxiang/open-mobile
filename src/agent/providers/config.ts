@@ -1,4 +1,4 @@
-export type AgentProviderKind = 'codex' | 'openai' | 'deepseek';
+export type AgentProviderKind = 'pi';
 
 export interface AgentProviderConfig {
   kind: AgentProviderKind;
@@ -6,18 +6,12 @@ export interface AgentProviderConfig {
 }
 
 export const DEFAULT_AGENT_PROVIDER_CONFIG: AgentProviderConfig = {
-  kind: 'codex',
-  model: 'gpt-5.4-mini',
+  kind: 'pi',
+  model: 'claude-sonnet-4-5',
 };
 
-export const DEFAULT_AGENT_PROVIDER_MODELS: Record<AgentProviderKind, string> = {
-  codex: 'gpt-5.4-mini',
-  openai: 'gpt-4.1-mini',
-  deepseek: 'deepseek-v4-flash',
-};
-
-export function getDefaultAgentProviderModel(kind: AgentProviderKind) {
-  return DEFAULT_AGENT_PROVIDER_MODELS[kind];
+export function getDefaultAgentProviderModel(_kind: AgentProviderKind) {
+  return DEFAULT_AGENT_PROVIDER_CONFIG.model;
 }
 
 const STORAGE_KEY = 'openmobile.agent.provider';
@@ -47,14 +41,11 @@ export function normalizeAgentProviderConfig(value: unknown): AgentProviderConfi
   }
 
   const config = value as Partial<AgentProviderConfig>;
-  const kind =
-    config.kind === 'codex' || config.kind === 'openai' || config.kind === 'deepseek'
-      ? config.kind
-      : 'codex';
+  const kind: AgentProviderKind = 'pi';
   const model =
     typeof config.model === 'string' && config.model.trim()
       ? config.model.trim()
-      : getDefaultAgentProviderModel(kind);
+      : DEFAULT_AGENT_PROVIDER_CONFIG.model;
 
   return { kind, model };
 }

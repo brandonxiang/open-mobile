@@ -32,7 +32,6 @@ export type AgentRunEvent =
   | {
       type: 'status';
       status: AgentRunStatus;
-      message: AgentMessage;
     }
   | {
       type: 'message';
@@ -79,10 +78,10 @@ async function* streamAgentRun(
   const runId = crypto.randomUUID();
   let toolMessageIndex = 0;
 
-  yield statusEvent('thinking', 'Agent is thinking');
+  yield { type: 'status', status: 'thinking' };
 
   if (signal.aborted) {
-    yield statusEvent('cancelled', 'Agent run cancelled');
+    yield { type: 'status', status: 'cancelled' };
     return;
   }
 
@@ -95,7 +94,7 @@ async function* streamAgentRun(
       observation: initialObservation,
     })) {
       if (signal.aborted) {
-        yield statusEvent('cancelled', 'Agent run cancelled');
+        yield { type: 'status', status: 'cancelled' };
         return;
       }
 
@@ -136,14 +135,14 @@ async function* streamAgentRun(
       await getObservation?.();
 
       if (!result.ok) {
-        yield statusEvent('failed', result.error ?? result.summary);
+        yield { type: 'status', status: 'failed' };
         return;
       }
     }
 
-    yield statusEvent('completed', 'Agent run completed');
-  } catch (error) {
-    yield statusEvent('failed', error instanceof Error ? error.message : 'Agent run failed');
+    yield { type: 'status', status: 'completed' };
+  } catch (_error) {
+    yield { type: 'status', status: 'failed' };
   }
 }
 
@@ -154,20 +153,6 @@ function textEvent(content: string): AgentRunEvent {
       id: `assistant-${crypto.randomUUID()}`,
       role: 'assistant',
       kind: 'text',
-      content,
-    },
-  };
-}
-
-function statusEvent(status: AgentRunStatus, content: string): AgentRunEvent {
-  return {
-    type: 'status',
-    status,
-    message: {
-      id: `status-${crypto.randomUUID()}`,
-      role: 'system',
-      kind: 'status',
-      status,
       content,
     },
   };

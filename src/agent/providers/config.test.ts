@@ -2,28 +2,26 @@ import { describe, expect, it } from 'vite-plus/test';
 import { getDefaultAgentProviderModel, normalizeAgentProviderConfig } from './config';
 
 describe('agent provider config', () => {
-  it('keeps supported provider kinds', () => {
+  it('keeps user-provided model', () => {
     expect(
       normalizeAgentProviderConfig({
-        kind: 'deepseek',
-        model: 'deepseek-reasoner',
+        kind: 'pi',
+        model: 'gpt-4.1-mini',
       }),
     ).toEqual({
-      kind: 'deepseek',
-      model: 'deepseek-reasoner',
+      kind: 'pi',
+      model: 'gpt-4.1-mini',
     });
   });
 
-  it('defaults each provider to its expected model', () => {
-    expect(getDefaultAgentProviderModel('codex')).toBe('gpt-5.4-mini');
-    expect(getDefaultAgentProviderModel('openai')).toBe('gpt-4.1-mini');
-    expect(getDefaultAgentProviderModel('deepseek')).toBe('deepseek-v4-flash');
+  it('defaults to pi', () => {
+    expect(getDefaultAgentProviderModel('pi')).toBe('claude-sonnet-4-5');
   });
 
-  it('falls back to codex for unknown provider kinds', () => {
+  it('falls back to default for unknown provider kinds', () => {
     expect(normalizeAgentProviderConfig({ kind: 'unknown', model: '' })).toEqual({
-      kind: 'codex',
-      model: 'gpt-5.4-mini',
+      kind: 'pi',
+      model: 'claude-sonnet-4-5',
     });
   });
 });

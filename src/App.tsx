@@ -4,8 +4,11 @@ import type {
   PointerEvent as ReactPointerEvent,
 } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { EditOutlined, DeleteOutlined, MessageOutlined } from '@ant-design/icons';
+import { Conversations } from '@ant-design/x';
+import type { ConversationItemType } from '@ant-design/x';
 import { XProvider } from '@ant-design/x';
-import { ConfigProvider } from 'antd';
+import { ConfigProvider, Input, Modal } from 'antd';
 import type { AgentMessage } from '@/agent/types';
 import { captureAgentObservation } from '@/agent/observations';
 import {
@@ -34,23 +37,14 @@ import type {
 import { executePhoneToolCall } from '@/services/phoneControl';
 import './App.scss';
 
+// ---- 常量 ----
+
 const initialMessages: ReviewMessage[] = [
   {
     key: 'intro',
     role: 'ai',
     content:
       '先连接一台开启 USB 调试的 Android 手机。右侧会把真实屏幕投到浏览器 canvas，我会持续检查视觉状态、控件可点击性和控制台异常。',
-  },
-  {
-    key: 'user-goal',
-    role: 'user',
-    content: '帮我检查登录后的订单详情页，确认它适合移动端发布。',
-  },
-  {
-    key: 'audit',
-    role: 'ai',
-    content:
-      '当前目标页可读性良好，但主按钮与风险提示距离过近。建议先处理底部操作区，再复查表单错误态和加载态。',
   },
 ];
 
@@ -61,6 +55,30 @@ const ASSISTANT_WIDTH_STEP = 24;
 const MIN_TARGET_WIDTH_RATIO = 0.3;
 const RESIZER_WIDTH = 8;
 const SHELL_COLUMN_GAP = 12;
+const SIDEBAR_WIDTH = 220;
+const SIDEBAR_SNAP = 1;
+
+const TYPING_ANIMATION = { effect: 'typing' as const, step: 3, interval: 20 };
+
+// ---- 会话类型 ----
+
+interface ConversationData {
+  key: string;
+  label: string;
+  history: ReviewMessage[];
+  createdAt: number;
+}
+
+function createConversation(label?: string): ConversationData {
+  return {
+    key: `conv-${crypto.randomUUID()}`,
+    label: label ?? '新对话',
+    history: [],
+    createdAt: Date.now(),
+  };
+}
+
+// ---- 工具函数 ----
 
 function clampNumber(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
@@ -74,7 +92,8 @@ function getShellPaneWidth(shell: HTMLElement | null) {
   const shellPaddingLeft = Number.parseFloat(shellStyle.paddingLeft) || 0;
   const shellPaddingRight = Number.parseFloat(shellStyle.paddingRight) || 0;
   const contentWidth = shellRect.width - shellPaddingLeft - shellPaddingRight;
-  return contentWidth - RESIZER_WIDTH - SHELL_COLUMN_GAP * 2;
+  const gapCount = 3; // sidebar | chat | resizer | phone = 3 gaps
+  return contentWidth - RESIZER_WIDTH - SHELL_COLUMN_GAP * gapCount - SIDEBAR_WIDTH;
 }
 
 function getAssistantWidthForRatio(shell: HTMLElement | null, ratio: number) {
@@ -111,12 +130,20 @@ function formatAgentMessage(message: AgentMessage): ReviewMessage {
     };
   }
 
-  return {
+  const base: ReviewMessage = {
     key: message.id,
     role: message.role === 'user' ? 'user' : 'ai',
     content: message.content,
   };
+
+  if (message.role === 'assistant' && message.kind === 'text') {
+    return { ...base, typing: TYPING_ANIMATION };
+  }
+
+  return base;
 }
+
+// ---- App ----
 
 function App() {
   const [inputValue, setInputValue] = useState('');
@@ -135,11 +162,23 @@ function App() {
   const [providerConfig, setProviderConfig] = useState<AgentProviderConfig>(() =>
     loadAgentProviderConfig(),
   );
+
+  // ---- 多会话状态 ----
+  const [conversations, setConversations] = useState<ConversationData[]>([createConversation()]);
+  const [activeKey, setActiveKey] = useState(conversations[0].key);
+  const [renameTarget, setRenameTarget] = useState<ConversationData | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const activeConv = useMemo(
+    () => conversations.find((c) => c.key === activeKey) ?? conversations[0],
+    [conversations, activeKey],
+  );
+
   const hasCustomizedAssistantWidthRef = useRef(false);
   const shellRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sessionRef = useRef<AndroidCastSession | null>(null);
   const support = useMemo(() => getAndroidCastSupport(), []);
+
   const agentProvider = useMemo(
     () => createElectronAgentProvider(providerConfig),
     [providerConfig],
@@ -168,10 +207,149 @@ function App() {
     executeTool: executeAgentTool,
     getObservation: getAgentObservation,
   });
-  const messages = useMemo(
-    () => [...initialMessages, ...agentRun.messages.map(formatAgentMessage)],
-    [agentRun.messages],
+
+  // 同步 agentRun 产出到当前会话
+  useEffect(() => {
+    if (agentRun.messages.length === 0) return;
+
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.key !== activeKey) return c;
+
+        const runMessages = agentRun.messages.map(formatAgentMessage);
+        // 去重：已有相同 key 的消息不重复添加
+        const existingKeys = new Set(c.history.map((m) => m.key));
+        const newMessages = runMessages.filter((m) => !existingKeys.has(m.key));
+        if (newMessages.length === 0) return c;
+
+        return { ...c, history: [...c.history, ...newMessages] };
+      }),
+    );
+  }, [agentRun.messages, activeKey]);
+
+  // 显示消息 = 当前会话历史 + intro
+  const messages = useMemo(() => {
+    return [...initialMessages, ...(activeConv?.history ?? [])];
+  }, [activeConv?.history]);
+
+  // auto-scroll: max 4 server logs
+  const MAX_SERVER_LOGS = 4;
+
+  // ---- 会话操作 ----
+
+  const handleNewConversation = useCallback(() => {
+    agentRun.reset();
+    const conv = createConversation();
+    setConversations((prev) => [...prev, conv]);
+    setActiveKey(conv.key);
+  }, [agentRun]);
+
+  const handleActiveChange = useCallback(
+    (key: string) => {
+      if (key === activeKey) return;
+      agentRun.reset();
+      setActiveKey(key);
+    },
+    [activeKey, agentRun],
   );
+
+  const handleRenameStart = useCallback((conv: ConversationData) => {
+    setRenameTarget(conv);
+    setRenameValue(conv.label);
+  }, []);
+
+  const handleRenameConfirm = useCallback(() => {
+    if (!renameTarget) return;
+    const trimmed = renameValue.trim();
+    if (!trimmed) return;
+
+    setConversations((prev) =>
+      prev.map((c) => (c.key === renameTarget.key ? { ...c, label: trimmed } : c)),
+    );
+    setRenameTarget(null);
+    setRenameValue('');
+  }, [renameTarget, renameValue]);
+
+  const handleDeleteConversation = useCallback(
+    (conv: ConversationData) => {
+      setConversations((prev) => {
+        const next = prev.filter((c) => c.key !== conv.key);
+        if (next.length === 0) {
+          // 至少要有一个会话
+          return [createConversation()];
+        }
+        return next;
+      });
+
+      if (activeKey === conv.key) {
+        agentRun.reset();
+        setConversations((prev) => {
+          setActiveKey(prev[0].key);
+          return prev;
+        });
+      }
+    },
+    [activeKey, agentRun],
+  );
+
+  const handleSubmitMessage = useCallback(
+    (value: string) => {
+      const content = value.trim();
+      if (!content) return;
+
+      void agentRun.submit(content);
+      setInputValue('');
+    },
+    [agentRun],
+  );
+
+  const handleProviderConfigChange = useCallback((config: AgentProviderConfig) => {
+    const nextConfig = {
+      ...DEFAULT_AGENT_PROVIDER_CONFIG,
+      ...config,
+      model: config.model.trim() || getDefaultAgentProviderModel(config.kind),
+    };
+    saveAgentProviderConfig(nextConfig);
+    setProviderConfig(nextConfig);
+  }, []);
+
+  // ---- 侧栏菜单 ----
+
+  const conversationMenu = useCallback(
+    (conv: ConversationItemType) => ({
+      items: [
+        {
+          key: 'rename',
+          label: '重命名',
+          icon: <EditOutlined />,
+          onClick: () => {
+            const found = conversations.find((c) => c.key === conv.key);
+            if (found) handleRenameStart(found);
+          },
+        },
+        {
+          key: 'delete',
+          label: '删除',
+          icon: <DeleteOutlined />,
+          danger: true,
+          onClick: () => handleDeleteConversation(conv as unknown as ConversationData),
+        },
+      ],
+    }),
+    [conversations, handleRenameStart, handleDeleteConversation],
+  );
+
+  const conversationItems: ConversationItemType[] = useMemo(
+    () =>
+      conversations.map((c) => ({
+        key: c.key,
+        label: c.label,
+        icon: <MessageOutlined />,
+      })),
+    [conversations],
+  );
+
+  // ---- 投屏生命周期 ----
 
   useEffect(() => {
     if (!support.supported) {
@@ -210,24 +388,6 @@ function App() {
     };
   }, []);
 
-  const submitMessage = (value: string) => {
-    const content = value.trim();
-    if (!content) return;
-
-    void agentRun.submit(content);
-    setInputValue('');
-  };
-
-  const handleProviderConfigChange = (config: AgentProviderConfig) => {
-    const nextConfig = {
-      ...DEFAULT_AGENT_PROVIDER_CONFIG,
-      ...config,
-      model: config.model.trim() || getDefaultAgentProviderModel(config.kind),
-    };
-    saveAgentProviderConfig(nextConfig);
-    setProviderConfig(nextConfig);
-  };
-
   const updatePhase = (nextPhase: AndroidCastPhase, detail?: string) => {
     setPhase(nextPhase);
     setPhaseDetail(detail ?? phaseCopy[nextPhase]);
@@ -258,7 +418,7 @@ function App() {
         onPhaseChange: updatePhase,
         onVideoSizeChange: setVideoSize,
         onServerLog: (line) => {
-          setServerLogs((current) => [line, ...current].slice(0, 4));
+          setServerLogs((current) => [line, ...current].slice(0, MAX_SERVER_LOGS));
         },
       });
 
@@ -284,7 +444,7 @@ function App() {
     void activeSession.injectPointerEvent(event.nativeEvent, event.currentTarget).catch((error) => {
       const message = formatAndroidCastError(error);
       setCastError(message);
-      setServerLogs((current) => [message, ...current].slice(0, 4));
+      setServerLogs((current) => [message, ...current].slice(0, MAX_SERVER_LOGS));
     });
   };
 
@@ -295,8 +455,8 @@ function App() {
     const shellRect = shell.getBoundingClientRect();
     const shellStyle = getComputedStyle(shell);
     const shellPaddingLeft = Number.parseFloat(shellStyle.paddingLeft) || 0;
-    const nextWidth = clientX - shellRect.left - shellPaddingLeft;
-    setAssistantWidth(clampNumber(nextWidth, MIN_ASSISTANT_WIDTH, assistantMaxWidth));
+    const offsetX = clientX - shellRect.left - shellPaddingLeft - SIDEBAR_WIDTH - SIDEBAR_SNAP;
+    setAssistantWidth(clampNumber(offsetX, MIN_ASSISTANT_WIDTH, assistantMaxWidth));
   };
 
   const handleAssistantResizeStart = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -369,6 +529,7 @@ function App() {
   const shellStyle = {
     '--assistant-width': `${assistantWidth}px`,
   } as CSSProperties;
+
   const resetAssistantWidth = () => {
     const nextMaxWidth = getAssistantMaxWidth(shellRef.current);
     const nextDefaultWidth = getAssistantWidthForRatio(
@@ -405,13 +566,28 @@ function App() {
           className={`review-shell${isResizingAssistant ? ' is-resizing' : ''}`}
           style={shellStyle}
         >
+          {/* 会话侧栏 */}
+          <aside className="conversations-sidebar" aria-label="会话列表">
+            <Conversations
+              className="conversations-list"
+              items={conversationItems}
+              activeKey={activeKey}
+              onActiveChange={handleActiveChange}
+              menu={conversationMenu}
+              creation={{
+                label: '新建会话',
+                onClick: handleNewConversation,
+              }}
+            />
+          </aside>
+
           <AgentConversation
             inputValue={inputValue}
             messages={messages}
             onInputChange={setInputValue}
             onCancel={agentRun.cancel}
             onProviderConfigChange={handleProviderConfigChange}
-            onSubmit={submitMessage}
+            onSubmit={handleSubmitMessage}
             providerConfig={providerConfig}
             runStatus={agentRun.status}
           />
@@ -454,6 +630,27 @@ function App() {
           />
         </main>
       </XProvider>
+
+      {/* 重命名弹窗 */}
+      <Modal
+        title="重命名会话"
+        open={renameTarget !== null}
+        onOk={handleRenameConfirm}
+        onCancel={() => {
+          setRenameTarget(null);
+          setRenameValue('');
+        }}
+        okText="确认"
+        cancelText="取消"
+      >
+        <Input
+          value={renameValue}
+          onChange={(e) => setRenameValue(e.target.value)}
+          onPressEnter={handleRenameConfirm}
+          placeholder="输入会话名称"
+          autoFocus
+        />
+      </Modal>
     </ConfigProvider>
   );
 }
