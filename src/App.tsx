@@ -5,7 +5,6 @@ import type {
 } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CloudSyncOutlined,
   DeleteOutlined,
   EditOutlined,
   MenuFoldOutlined,
@@ -15,7 +14,7 @@ import {
 import { Conversations } from '@ant-design/x';
 import type { ConversationItemType } from '@ant-design/x';
 import { XProvider } from '@ant-design/x';
-import { ConfigProvider, Input, Modal, Tag, Tooltip } from 'antd';
+import { ConfigProvider, Input, Modal, Tooltip } from 'antd';
 import type { AgentMessage } from '@/agent/types';
 import { captureAgentObservation } from '@/agent/observations';
 import {
@@ -63,8 +62,6 @@ const ASSISTANT_WIDTH_STEP = 24;
 const MIN_TARGET_WIDTH_RATIO = 0.3;
 const RESIZER_WIDTH = 8;
 const SHELL_COLUMN_GAP = 12;
-const SIDEBAR_WIDTH = 220;
-const SIDEBAR_SNAP = 1;
 
 const TYPING_ANIMATION = { effect: 'typing' as const, step: 3, interval: 20 };
 
@@ -101,7 +98,15 @@ function getShellPaneWidth(shell: HTMLElement | null) {
   const shellPaddingRight = Number.parseFloat(shellStyle.paddingRight) || 0;
   const contentWidth = shellRect.width - shellPaddingLeft - shellPaddingRight;
   const gapCount = 3; // sidebar | chat | resizer | phone = 3 gaps
-  return contentWidth - RESIZER_WIDTH - SHELL_COLUMN_GAP * gapCount - SIDEBAR_WIDTH;
+
+  // 读取当前 sidebar 和 phone 的实际宽度（考虑折叠状态）
+  const sidebarWidthStr = shellStyle.getPropertyValue('--sidebar-width').trim();
+  const phoneWidthStr = shellStyle.getPropertyValue('--phone-width').trim();
+  const sidebarWidth = Number.parseInt(sidebarWidthStr, 10) || 44;
+  const phoneWidth =
+    phoneWidthStr === '44px' ? 44 : Number.parseInt(phoneWidthStr, 10) || DEFAULT_ASSISTANT_WIDTH;
+
+  return contentWidth - RESIZER_WIDTH - SHELL_COLUMN_GAP * gapCount - sidebarWidth - phoneWidth;
 }
 
 function getAssistantWidthForRatio(shell: HTMLElement | null, ratio: number) {
@@ -513,7 +518,9 @@ function App() {
     const shellRect = shell.getBoundingClientRect();
     const shellStyle = getComputedStyle(shell);
     const shellPaddingLeft = Number.parseFloat(shellStyle.paddingLeft) || 0;
-    const offsetX = clientX - shellRect.left - shellPaddingLeft - SIDEBAR_WIDTH - SIDEBAR_SNAP;
+    const sidebarWidthStr = shellStyle.getPropertyValue('--sidebar-width').trim();
+    const actualSidebarWidth = Number.parseInt(sidebarWidthStr, 10) || 44;
+    const offsetX = clientX - shellRect.left - shellPaddingLeft - actualSidebarWidth;
     setAssistantWidth(clampNumber(offsetX, MIN_ASSISTANT_WIDTH, assistantMaxWidth));
   };
 
@@ -586,8 +593,8 @@ function App() {
     : 'Android USB';
   const shellStyle = {
     '--assistant-width': `${assistantWidth}px`,
-    '--sidebar-collapsed': isSidebarCollapsed ? '0' : '1',
-    '--phone-collapsed': isPhonePaneCollapsed ? '0' : '1',
+    '--sidebar-width': isSidebarCollapsed ? '44px' : '220px',
+    '--phone-width': isPhonePaneCollapsed ? '44px' : 'minmax(400px, 1fr)',
   } as CSSProperties;
 
   const resetAssistantWidth = () => {
@@ -691,31 +698,19 @@ function App() {
               className="target-pane is-collapsed"
               aria-label="Connected phone browser projection"
             >
-              <div className="target-pane-header-row">
-                <div className="phone-floating-info">
-                  <div className="floating-info-row">
-                    <Tag icon={<CloudSyncOutlined />} color={session ? 'success' : 'default'}>
-                      {phaseCopy[phase]}
-                    </Tag>
-                    <span className="floating-device-name">{connectedLabel}</span>
-                  </div>
-                  {deviceInfo?.androidVersion && (
-                    <span className="floating-android-ver">
-                      Android {deviceInfo.androidVersion}
-                    </span>
-                  )}
-                </div>
-                <Tooltip title="展开手机面板 (⌘⌥B)">
-                  <button
-                    type="button"
-                    className="phone-pane-collapse-btn"
-                    aria-label="展开手机面板"
-                    onClick={() => setIsPhonePaneCollapsed(false)}
-                  >
-                    <MenuUnfoldOutlined />
-                  </button>
-                </Tooltip>
-              </div>
+              <Tooltip
+                title={`${connectedLabel} — ${phaseCopy[phase]}${deviceInfo?.androidVersion ? ` (Android ${deviceInfo.androidVersion})` : ''}。点击展开`}
+                placement="left"
+              >
+                <button
+                  type="button"
+                  className="phone-pane-collapse-btn"
+                  aria-label="展开手机面板"
+                  onClick={() => setIsPhonePaneCollapsed(false)}
+                >
+                  <MenuUnfoldOutlined />
+                </button>
+              </Tooltip>
             </div>
           ) : (
             <div className="target-pane-wrapper">
