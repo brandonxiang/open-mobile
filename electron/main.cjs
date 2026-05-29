@@ -980,6 +980,7 @@ function configureDevicePermissions() {
 function createWindow() {
   const mainWindow = new BrowserWindow({
     title: appName,
+    icon: path.resolve(__dirname, '../public/icons/icon.icns'),
     width: 1440,
     height: 960,
     minWidth: 1024,
