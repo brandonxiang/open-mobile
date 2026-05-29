@@ -11,7 +11,6 @@ import {
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   MessageOutlined,
-  MobileOutlined,
 } from '@ant-design/icons';
 import { Conversations } from '@ant-design/x';
 import type { ConversationItemType } from '@ant-design/x';
@@ -628,7 +627,10 @@ function App() {
           style={shellStyle}
         >
           {/* 会话侧栏 */}
-          <aside className={`conversations-sidebar${isSidebarCollapsed ? ' is-collapsed' : ''}`} aria-label="会话列表">
+          <aside
+            className={`conversations-sidebar${isSidebarCollapsed ? ' is-collapsed' : ''}`}
+            aria-label="会话列表"
+          >
             <div className="sidebar-toggle-bar">
               <Tooltip title={isSidebarCollapsed ? '展开会话栏 (⌘B)' : '折叠会话栏 (⌘B)'}>
                 <button
@@ -684,33 +686,51 @@ function App() {
             onPointerUp={handleAssistantResizeEnd}
           />
 
-          {isPhonePaneCollapsed && (
-            <Tooltip title="展开手机面板 (⌘⌥B)">
-              <button
-                type="button"
-                className="phone-pane-expand-btn"
-                aria-label="展开手机面板"
-                onClick={() => setIsPhonePaneCollapsed(false)}
-              >
-                <MobileOutlined />
-              </button>
-            </Tooltip>
-          )}
-
-          <section className={`target-pane${isPhonePaneCollapsed ? ' is-collapsed' : ''}`} aria-label="Connected phone browser projection">
-            {isPhonePaneCollapsed ? (
-              <div className="phone-floating-info">
-                <div className="floating-info-row">
-                  <Tag icon={<CloudSyncOutlined />} color={session ? 'success' : 'default'}>
-                    {phaseCopy[phase]}
-                  </Tag>
-                  <span className="floating-device-name">{connectedLabel}</span>
+          {isPhonePaneCollapsed ? (
+            <div
+              className="target-pane is-collapsed"
+              aria-label="Connected phone browser projection"
+            >
+              <div className="target-pane-header-row">
+                <div className="phone-floating-info">
+                  <div className="floating-info-row">
+                    <Tag icon={<CloudSyncOutlined />} color={session ? 'success' : 'default'}>
+                      {phaseCopy[phase]}
+                    </Tag>
+                    <span className="floating-device-name">{connectedLabel}</span>
+                  </div>
+                  {deviceInfo?.androidVersion && (
+                    <span className="floating-android-ver">
+                      Android {deviceInfo.androidVersion}
+                    </span>
+                  )}
                 </div>
-                {deviceInfo?.androidVersion && (
-                  <span className="floating-android-ver">Android {deviceInfo.androidVersion}</span>
-                )}
+                <Tooltip title="展开手机面板 (⌘⌥B)">
+                  <button
+                    type="button"
+                    className="phone-pane-collapse-btn"
+                    aria-label="展开手机面板"
+                    onClick={() => setIsPhonePaneCollapsed(false)}
+                  >
+                    <MenuUnfoldOutlined />
+                  </button>
+                </Tooltip>
               </div>
-            ) : (
+            </div>
+          ) : (
+            <div className="target-pane-wrapper">
+              <div className="target-pane-collapse-corner">
+                <Tooltip title="折叠手机面板 (⌘⌥B)">
+                  <button
+                    type="button"
+                    className="phone-pane-collapse-btn"
+                    aria-label="折叠手机面板"
+                    onClick={() => setIsPhonePaneCollapsed(true)}
+                  >
+                    <MenuFoldOutlined />
+                  </button>
+                </Tooltip>
+              </div>
               <PhoneStage
                 canvasRef={canvasRef}
                 castError={castError}
@@ -730,8 +750,8 @@ function App() {
                 support={support}
                 videoSize={videoSize}
               />
-            )}
-          </section>
+            </div>
+          )}
         </main>
       </XProvider>
 
