@@ -35,7 +35,7 @@ describe('components/PhoneStage', () => {
       />,
     );
 
-    expect(screen.getByText('OpenMobile Android 投屏')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Connect Android' })).toBeInTheDocument();
     expect(screen.getAllByText('等待连接').length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Connect Android' }));

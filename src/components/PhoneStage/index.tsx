@@ -76,27 +76,21 @@ export function PhoneStage({
 
   return (
     <section className="target-pane" aria-label="Connected phone browser projection">
-      <div className="target-header">
-        <div>
-          <span className="eyebrow">Target Surface</span>
-          <h2>OpenMobile Android 投屏</h2>
-        </div>
-        <div className="target-actions">
-          <Tag icon={<CloudSyncOutlined />} color={session ? 'success' : 'default'}>
-            {phaseCopy[phase]}
-          </Tag>
-          <Button
-            aria-label={castActionLabel}
-            type={session ? 'default' : 'primary'}
-            danger={Boolean(session)}
-            icon={session ? <StopOutlined /> : <PlayCircleOutlined />}
-            disabled={!support.supported || isConnecting}
-            loading={isConnecting}
-            onClick={onCastToggle}
-          >
-            {castActionLabel}
-          </Button>
-        </div>
+      <div className="target-actions">
+        <Tag icon={<CloudSyncOutlined />} color={session ? 'success' : 'default'}>
+          {phaseCopy[phase]}
+        </Tag>
+        <Button
+          aria-label={castActionLabel}
+          type={session ? 'default' : 'primary'}
+          danger={Boolean(session)}
+          icon={session ? <StopOutlined /> : <PlayCircleOutlined />}
+          disabled={!support.supported || isConnecting}
+          loading={isConnecting}
+          onClick={onCastToggle}
+        >
+          {castActionLabel}
+        </Button>
       </div>
 
       {castError && (
