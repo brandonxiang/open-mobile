@@ -4,11 +4,19 @@ import type {
   PointerEvent as ReactPointerEvent,
 } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EditOutlined, DeleteOutlined, MessageOutlined } from '@ant-design/icons';
+import {
+  CloudSyncOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
+  MessageOutlined,
+  MobileOutlined,
+} from '@ant-design/icons';
 import { Conversations } from '@ant-design/x';
 import type { ConversationItemType } from '@ant-design/x';
 import { XProvider } from '@ant-design/x';
-import { ConfigProvider, Input, Modal } from 'antd';
+import { ConfigProvider, Input, Modal, Tag, Tooltip } from 'antd';
 import type { AgentMessage } from '@/agent/types';
 import { captureAgentObservation } from '@/agent/observations';
 import {
@@ -160,6 +168,8 @@ function App() {
   const [assistantMaxWidth, setAssistantMaxWidth] = useState(DEFAULT_ASSISTANT_WIDTH);
   const [isResizingAssistant, setIsResizingAssistant] = useState(false);
   const [isCastSideCollapsed, setIsCastSideCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isPhonePaneCollapsed, setIsPhonePaneCollapsed] = useState(false);
   const [providerConfig, setProviderConfig] = useState<AgentProviderConfig>(() =>
     loadAgentProviderConfig(),
   );
@@ -373,6 +383,31 @@ function App() {
     });
   }, []);
 
+  // ---- 键盘快捷键 ----
+
+  useEffect(() => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      const isCmd = event.metaKey || event.ctrlKey;
+      const isOpt = event.altKey;
+
+      // Cmd+B: 左边折叠（折叠会话侧栏）
+      if (isCmd && !isOpt && event.key === 'b') {
+        event.preventDefault();
+        setIsSidebarCollapsed((prev) => !prev);
+        return;
+      }
+
+      // Cmd+Opt+B: 右边折叠（折叠手机面板）
+      if (isCmd && isOpt && event.key === 'b') {
+        event.preventDefault();
+        setIsPhonePaneCollapsed((prev) => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   // ---- 投屏生命周期 ----
 
   useEffect(() => {
@@ -552,6 +587,8 @@ function App() {
     : 'Android USB';
   const shellStyle = {
     '--assistant-width': `${assistantWidth}px`,
+    '--sidebar-collapsed': isSidebarCollapsed ? '0' : '1',
+    '--phone-collapsed': isPhonePaneCollapsed ? '0' : '1',
   } as CSSProperties;
 
   const resetAssistantWidth = () => {
@@ -591,7 +628,19 @@ function App() {
           style={shellStyle}
         >
           {/* 会话侧栏 */}
-          <aside className="conversations-sidebar" aria-label="会话列表">
+          <aside className={`conversations-sidebar${isSidebarCollapsed ? ' is-collapsed' : ''}`} aria-label="会话列表">
+            <div className="sidebar-toggle-bar">
+              <Tooltip title={isSidebarCollapsed ? '展开会话栏 (⌘B)' : '折叠会话栏 (⌘B)'}>
+                <button
+                  type="button"
+                  className="sidebar-toggle-btn"
+                  aria-label={isSidebarCollapsed ? '展开会话栏' : '折叠会话栏'}
+                  onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+                >
+                  {isSidebarCollapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+                </button>
+              </Tooltip>
+            </div>
             <Conversations
               className="conversations-list"
               items={conversationItems}
@@ -635,25 +684,54 @@ function App() {
             onPointerUp={handleAssistantResizeEnd}
           />
 
-          <PhoneStage
-            canvasRef={canvasRef}
-            castError={castError}
-            checks={checks}
-            connectedLabel={connectedLabel}
-            deviceInfo={deviceInfo}
-            isCastSideCollapsed={isCastSideCollapsed}
-            isConnecting={isConnecting}
-            onCastSideCollapsedChange={setIsCastSideCollapsed}
-            onCastToggle={handleCastToggle}
-            onClearCastError={() => setCastError('')}
-            onPointer={handlePointer}
-            phase={phase}
-            phaseDetail={phaseDetail}
-            serverLogs={serverLogs}
-            session={session}
-            support={support}
-            videoSize={videoSize}
-          />
+          {isPhonePaneCollapsed && (
+            <Tooltip title="展开手机面板 (⌘⌥B)">
+              <button
+                type="button"
+                className="phone-pane-expand-btn"
+                aria-label="展开手机面板"
+                onClick={() => setIsPhonePaneCollapsed(false)}
+              >
+                <MobileOutlined />
+              </button>
+            </Tooltip>
+          )}
+
+          <section className={`target-pane${isPhonePaneCollapsed ? ' is-collapsed' : ''}`} aria-label="Connected phone browser projection">
+            {isPhonePaneCollapsed ? (
+              <div className="phone-floating-info">
+                <div className="floating-info-row">
+                  <Tag icon={<CloudSyncOutlined />} color={session ? 'success' : 'default'}>
+                    {phaseCopy[phase]}
+                  </Tag>
+                  <span className="floating-device-name">{connectedLabel}</span>
+                </div>
+                {deviceInfo?.androidVersion && (
+                  <span className="floating-android-ver">Android {deviceInfo.androidVersion}</span>
+                )}
+              </div>
+            ) : (
+              <PhoneStage
+                canvasRef={canvasRef}
+                castError={castError}
+                checks={checks}
+                connectedLabel={connectedLabel}
+                deviceInfo={deviceInfo}
+                isCastSideCollapsed={isCastSideCollapsed}
+                isConnecting={isConnecting}
+                onCastSideCollapsedChange={setIsCastSideCollapsed}
+                onCastToggle={handleCastToggle}
+                onClearCastError={() => setCastError('')}
+                onPointer={handlePointer}
+                phase={phase}
+                phaseDetail={phaseDetail}
+                serverLogs={serverLogs}
+                session={session}
+                support={support}
+                videoSize={videoSize}
+              />
+            )}
+          </section>
         </main>
       </XProvider>
 
