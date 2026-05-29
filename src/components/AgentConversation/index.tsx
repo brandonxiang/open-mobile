@@ -8,14 +8,12 @@ import {
   PlusOutlined,
   RobotOutlined,
   SettingOutlined,
-  StopOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { Bubble, Sender, Suggestion } from '@ant-design/x';
 import type { BubbleItemType } from '@ant-design/x';
-import { Avatar, Badge, Button, Input, Tooltip } from 'antd';
+import { Avatar, Tooltip } from 'antd';
 import type { AgentRunStatus } from '@/agent/types';
-import { type AgentProviderConfig } from '@/agent/providers/config';
 
 // SuggestionItem 类型来自 @ant-design/x，但 barrel export 未导出，本地定义
 interface SuggestionItem {
@@ -45,8 +43,6 @@ export interface AgentConversationProps {
   onInputChange: (value: string) => void;
   onSubmit: (value: string) => void;
   onCancel?: () => void;
-  providerConfig: AgentProviderConfig;
-  onProviderConfigChange: (config: AgentProviderConfig) => void;
   runStatus?: AgentRunStatus;
   onNewConversation?: () => void;
   prompts?: PiPromptTemplate[];
@@ -106,7 +102,6 @@ function resolveAction(value: string) {
   if (COMMAND_ACTIONS[value]) {
     return { action: COMMAND_ACTIONS[value], text: value };
   }
-  // 未映射的 pi 命令（如 /settings, /compact 等）直接作为文本发送给 AI
   return { action: 'submit' as const, text: value };
 }
 
@@ -118,8 +113,6 @@ export function AgentConversation({
   onInputChange,
   onSubmit,
   onCancel,
-  providerConfig,
-  onProviderConfigChange,
   runStatus = 'idle',
   onNewConversation,
   prompts = [],
@@ -191,40 +184,6 @@ export function AgentConversation({
 
   return (
     <section className="assistant-pane" aria-label="AI review conversation">
-      <div className="pane-header">
-        <div>
-          <span className="eyebrow">OpenMobile</span>
-          <h1>移动端实时审查台</h1>
-        </div>
-        <div className="agent-run-actions">
-          <Badge status={isRunning ? 'processing' : 'default'} text="Live session" />
-          {isRunning && onCancel && (
-            <Button
-              aria-label="取消当前 agent run"
-              icon={<StopOutlined />}
-              onClick={onCancel}
-              size="small"
-            />
-          )}
-        </div>
-      </div>
-
-      <div className="provider-config" aria-label="Agent provider 配置">
-        <span className="provider-label">Pi Agent</span>
-        <Input
-          aria-label="AI model"
-          placeholder="claude-sonnet-4-5"
-          value={providerConfig.model}
-          onChange={(event) =>
-            onProviderConfigChange({ ...providerConfig, model: event.target.value })
-          }
-        />
-        <span className="provider-hint">
-          输入 <kbd>/</kbd> 唤起快捷命令 ({prompts.length} 个可用) · 支持 Anthropic / OpenAI /
-          DeepSeek / GitHub Copilot
-        </span>
-      </div>
-
       <div className="conversation-frame">
         <Bubble.List className="conversation-list" items={messages} role={bubbleRoles} autoScroll />
       </div>

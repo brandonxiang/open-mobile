@@ -10,6 +10,7 @@ import {
   LeftSquareOutlined,
   MessageOutlined,
   RightSquareOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';
 import { Conversations } from '@ant-design/x';
 import type { ConversationItemType } from '@ant-design/x';
@@ -184,6 +185,8 @@ function App() {
   const [activeKey, setActiveKey] = useState(conversations[0].key);
   const [renameTarget, setRenameTarget] = useState<ConversationData | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsModel, setSettingsModel] = useState(providerConfig.model);
   const activeConv = useMemo(
     () => conversations.find((c) => c.key === activeKey) ?? conversations[0],
     [conversations, activeKey],
@@ -666,17 +669,33 @@ function App() {
             className={`conversations-sidebar${isSidebarCollapsed ? ' is-collapsed' : ''}`}
             aria-label="会话列表"
           >
-            <Conversations
-              className="conversations-list"
-              items={conversationItems}
-              activeKey={activeKey}
-              onActiveChange={handleActiveChange}
-              menu={conversationMenu}
-              creation={{
-                label: '新建会话',
-                onClick: handleNewConversation,
-              }}
-            />
+            <div className="sidebar-content">
+              <Conversations
+                className="conversations-list"
+                items={conversationItems}
+                activeKey={activeKey}
+                onActiveChange={handleActiveChange}
+                menu={conversationMenu}
+                creation={{
+                  label: '新建会话',
+                  onClick: handleNewConversation,
+                }}
+              />
+            </div>
+
+            {/* 左下角设置按钮 */}
+            <div className="sidebar-footer">
+              <Tooltip title="设置">
+                <button
+                  type="button"
+                  className="sidebar-setting-btn"
+                  aria-label="打开设置"
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  <SettingOutlined />
+                </button>
+              </Tooltip>
+            </div>
           </aside>
 
           <AgentConversation
@@ -685,10 +704,8 @@ function App() {
             onInputChange={setInputValue}
             onCancel={agentRun.cancel}
             onNewConversation={handleNewConversation}
-            onProviderConfigChange={handleProviderConfigChange}
             onSubmit={handleSubmitMessage}
             prompts={piPrompts}
-            providerConfig={providerConfig}
             runStatus={agentRun.status}
           />
 
@@ -754,6 +771,40 @@ function App() {
           placeholder="输入会话名称"
           autoFocus
         />
+      </Modal>
+
+      {/* 设置弹窗 */}
+      <Modal
+        title="Pi Agent 设置"
+        open={settingsOpen}
+        onOk={() => {
+          handleProviderConfigChange({
+            ...providerConfig,
+            model: settingsModel.trim() || getDefaultAgentProviderModel(providerConfig.kind),
+          });
+          setSettingsOpen(false);
+        }}
+        onCancel={() => {
+          setSettingsModel(providerConfig.model);
+          setSettingsOpen(false);
+        }}
+        okText="保存"
+        cancelText="取消"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 8 }}>
+          <span className="provider-label" style={{ margin: 0 }}>
+            Pi Agent
+          </span>
+          <Input
+            aria-label="AI model"
+            placeholder="claude-sonnet-4-5"
+            value={settingsModel}
+            onChange={(e) => setSettingsModel(e.target.value)}
+          />
+          <span style={{ color: 'var(--color-text-soft)', fontSize: 12, lineHeight: 1.5 }}>
+            使用 Pi Agent SDK 管理凭据和模型，支持 Anthropic / OpenAI / DeepSeek / GitHub Copilot 等
+          </span>
+        </div>
       </Modal>
     </ConfigProvider>
   );
