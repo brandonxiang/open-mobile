@@ -2,7 +2,6 @@ import { useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import {
   ClearOutlined,
-  ControlOutlined,
   FormOutlined,
   InfoCircleOutlined,
   PlusOutlined,
@@ -206,7 +205,6 @@ export function AgentConversation({
                 onSubmit={(value) => onSubmit(value)}
                 onCancel={onCancel}
                 loading={isRunning}
-                prefix={<ControlOutlined />}
                 onKeyDown={onKeyDown}
                 suffix={(_, { components }) => {
                   const ActionButton = isRunning ? components.LoadingButton : components.SendButton;
@@ -235,7 +233,6 @@ export function AgentConversation({
           onSubmit={(value) => onSubmit(value)}
           onCancel={onCancel}
           loading={isRunning}
-          prefix={<ControlOutlined />}
           suffix={(_, { components }) => {
             const ActionButton = isRunning ? components.LoadingButton : components.SendButton;
 
