@@ -15,4 +15,9 @@ contextBridge.exposeInMainWorld('openMobile', {
       return ipcRenderer.invoke('adb:listApps', request);
     },
   },
+  prompts: {
+    list() {
+      return ipcRenderer.invoke('prompts:list');
+    },
+  },
 });

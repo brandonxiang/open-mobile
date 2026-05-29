@@ -18,9 +18,10 @@ import {
   saveAgentProviderConfig,
 } from '@/agent/providers/config';
 import type { AgentProviderConfig } from '@/agent/providers/config';
+import type { PiPromptResponse } from '@/agent/providers/electron';
 import { createElectronAgentProvider } from '@/agent/providers/electron';
 import { AgentConversation } from '@/components/AgentConversation';
-import type { ReviewMessage } from '@/components/AgentConversation';
+import type { PiPromptTemplate, ReviewMessage } from '@/components/AgentConversation';
 import { PhoneStage, phaseCopy } from '@/components/PhoneStage';
 import { useAgentRun } from '@/hooks/useAgentRun';
 import {
@@ -162,6 +163,7 @@ function App() {
   const [providerConfig, setProviderConfig] = useState<AgentProviderConfig>(() =>
     loadAgentProviderConfig(),
   );
+  const [piPrompts, setPiPrompts] = useState<PiPromptTemplate[]>([]);
 
   // ---- 多会话状态 ----
   const [conversations, setConversations] = useState<ConversationData[]>([createConversation()]);
@@ -297,10 +299,19 @@ function App() {
       const content = value.trim();
       if (!content) return;
 
+      // 内置 /clear 命令：清空当前会话消息
+      if (content === '/clear') {
+        agentRun.reset();
+        setConversations((prev) =>
+          prev.map((c) => (c.key === activeKey ? { ...c, history: [] } : c)),
+        );
+        return;
+      }
+
       void agentRun.submit(content);
       setInputValue('');
     },
-    [agentRun],
+    [agentRun, activeKey],
   );
 
   const handleProviderConfigChange = useCallback((config: AgentProviderConfig) => {
@@ -348,6 +359,19 @@ function App() {
       })),
     [conversations],
   );
+
+  // ---- 加载 pi slash 命令 ----
+
+  useEffect(() => {
+    const bridge = window.openMobile;
+    if (!bridge?.prompts) return;
+
+    void bridge.prompts.list().then((result: PiPromptResponse) => {
+      if (result?.ok && Array.isArray(result.prompts)) {
+        setPiPrompts(result.prompts as PiPromptTemplate[]);
+      }
+    });
+  }, []);
 
   // ---- 投屏生命周期 ----
 
@@ -586,8 +610,10 @@ function App() {
             messages={messages}
             onInputChange={setInputValue}
             onCancel={agentRun.cancel}
+            onNewConversation={handleNewConversation}
             onProviderConfigChange={handleProviderConfigChange}
             onSubmit={handleSubmitMessage}
+            prompts={piPrompts}
             providerConfig={providerConfig}
             runStatus={agentRun.status}
           />

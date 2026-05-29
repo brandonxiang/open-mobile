@@ -14,6 +14,15 @@ export interface ElectronAgentRunResponse {
   events?: AgentProviderEvent[];
   error?: string;
 }
+export interface PiPromptResponse {
+  ok: boolean;
+  prompts: Array<{
+    name: string;
+    description: string;
+    argumentHint?: string;
+    filePath?: string;
+  }>;
+}
 
 declare global {
   interface Window {
@@ -24,6 +33,9 @@ declare global {
       };
       agent?: {
         run: (request: ElectronAgentRunRequest) => Promise<ElectronAgentRunResponse>;
+      };
+      prompts?: {
+        list: () => Promise<PiPromptResponse>;
       };
     };
   }

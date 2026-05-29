@@ -8,6 +8,7 @@ const { app, BrowserWindow, ipcMain, net, protocol, shell, session } = require('
 let piAuthStorage;
 let piModelRegistry;
 let piInitPromise;
+let piPrompts = [];
 
 loadDotEnvFile(path.resolve(__dirname, '../.env'));
 
@@ -426,6 +427,34 @@ async function initPiSdk() {
 
       piModelRegistry = piModule.ModelRegistry.create(piAuthStorage);
       logAgent('pi SDK initialized');
+
+      // 加载用户自定义的 prompt templates (slash commands)
+      try {
+        const agentDir = piModule.getAgentDir();
+        const cwd = path.resolve(__dirname, '..');
+        const resourceLoader = new piModule.DefaultResourceLoader({
+          cwd,
+          agentDir,
+          noExtensions: true,
+          noSkills: true,
+          noThemes: true,
+          noContextFiles: true,
+        });
+        await resourceLoader.reload();
+        const { prompts } = resourceLoader.getPrompts();
+        piPrompts = prompts.map((p) => ({
+          name: p.name,
+          description: p.description || '',
+          argumentHint: p.argumentHint,
+          filePath: p.filePath,
+        }));
+        logAgent(`loaded ${piPrompts.length} pi prompt templates`);
+      } catch (promptError) {
+        logAgent('pi prompt loading failed', {
+          message: promptError instanceof Error ? promptError.message : String(promptError),
+        });
+        piPrompts = [];
+      }
     } catch (error) {
       logAgent('pi SDK init failed', { message: error instanceof Error ? error.message : String(error) });
       piAuthStorage = undefined;
@@ -734,6 +763,42 @@ function registerAgentIpc() {
   });
 }
 
+function registerPromptsIpc() {
+  ipcMain.handle('prompts:list', async () => {
+    await initPiSdk();
+
+    // pi 原生内置命令 (完整列表)
+    const builtinCommands = [
+      { name: '/login', description: 'OAuth 认证登录', argumentHint: undefined },
+      { name: '/logout', description: '退出登录', argumentHint: undefined },
+      { name: '/model', description: '切换 AI 模型', argumentHint: '[model]' },
+      { name: '/scoped-models', description: '启用/禁用 Ctrl+P 轮换的模型', argumentHint: undefined },
+      { name: '/settings', description: '设置思考级别、主题、消息投递等', argumentHint: undefined },
+      { name: '/resume', description: '从历史会话中选择继续', argumentHint: undefined },
+      { name: '/new', description: '新建会话', argumentHint: undefined },
+      { name: '/name', description: '设置会话名称', argumentHint: '<name>' },
+      { name: '/session', description: '显示当前会话信息', argumentHint: undefined },
+      { name: '/tree', description: '查看会话树并跳转到任意节点', argumentHint: undefined },
+      { name: '/fork', description: '从历史消息分叉创建新会话', argumentHint: undefined },
+      { name: '/clone', description: '复制当前分支到新会话', argumentHint: undefined },
+      { name: '/compact', description: '手动压缩上下文', argumentHint: '[prompt]' },
+      { name: '/copy', description: '复制最后一条助手消息', argumentHint: undefined },
+      { name: '/export', description: '导出会话为 HTML', argumentHint: '[file]' },
+      { name: '/share', description: '上传为 GitHub Gist 并分享', argumentHint: undefined },
+      { name: '/reload', description: '重载扩展、技能、提示模板和上下文文件', argumentHint: undefined },
+      { name: '/hotkeys', description: '显示所有键盘快捷键', argumentHint: undefined },
+      { name: '/changelog', description: '显示版本更新历史', argumentHint: undefined },
+      { name: '/quit', description: '退出 pi', argumentHint: undefined },
+      { name: '/clear', description: '清空当前会话消息', argumentHint: undefined },
+    ];
+
+    return {
+      ok: true,
+      prompts: [...builtinCommands, ...piPrompts],
+    };
+  });
+}
+
 function parseAdbDevices(output) {
   return output
     .split(/\r?\n/)
@@ -965,6 +1030,7 @@ void app.whenReady().then(() => {
   app.name = appName;
   registerAppProtocol();
   registerAgentIpc();
+  registerPromptsIpc();
   registerAdbIpc();
   configureDevicePermissions();
   void initPiSdk();
