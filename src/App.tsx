@@ -7,9 +7,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DeleteOutlined,
   EditOutlined,
-  MenuFoldOutlined,
-  MenuUnfoldOutlined,
+  LeftSquareOutlined,
   MessageOutlined,
+  RightSquareOutlined,
 } from '@ant-design/icons';
 import { Conversations } from '@ant-design/x';
 import type { ConversationItemType } from '@ant-design/x';
@@ -633,23 +633,39 @@ function App() {
           className={`review-shell${isResizingAssistant ? ' is-resizing' : ''}`}
           style={shellStyle}
         >
+          {/* 左上角折叠左侧会话栏 */}
+          <div className="collapse-corner-left">
+            <Tooltip title={isSidebarCollapsed ? '展开会话栏 (⌘B)' : '折叠会话栏 (⌘B)'}>
+              <button
+                type="button"
+                className="collapse-corner-btn"
+                aria-label={isSidebarCollapsed ? '展开会话栏' : '折叠会话栏'}
+                onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+              >
+                <LeftSquareOutlined />
+              </button>
+            </Tooltip>
+          </div>
+
+          {/* 右上角折叠右侧手机面板 */}
+          <div className="collapse-corner-right">
+            <Tooltip title={isPhonePaneCollapsed ? '展开手机面板 (⌘⌥B)' : '折叠手机面板 (⌘⌥B)'}>
+              <button
+                type="button"
+                className="collapse-corner-btn"
+                aria-label={isPhonePaneCollapsed ? '展开手机面板' : '折叠手机面板'}
+                onClick={() => setIsPhonePaneCollapsed(!isPhonePaneCollapsed)}
+              >
+                <RightSquareOutlined />
+              </button>
+            </Tooltip>
+          </div>
+
           {/* 会话侧栏 */}
           <aside
             className={`conversations-sidebar${isSidebarCollapsed ? ' is-collapsed' : ''}`}
             aria-label="会话列表"
           >
-            <div className="sidebar-toggle-bar">
-              <Tooltip title={isSidebarCollapsed ? '展开会话栏 (⌘B)' : '折叠会话栏 (⌘B)'}>
-                <button
-                  type="button"
-                  className="sidebar-toggle-btn"
-                  aria-label={isSidebarCollapsed ? '展开会话栏' : '折叠会话栏'}
-                  onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-                >
-                  {isSidebarCollapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-                </button>
-              </Tooltip>
-            </div>
             <Conversations
               className="conversations-list"
               items={conversationItems}
@@ -694,58 +710,27 @@ function App() {
           />
 
           {isPhonePaneCollapsed ? (
-            <div
-              className="target-pane is-collapsed"
-              aria-label="Connected phone browser projection"
-            >
-              <Tooltip
-                title={`${connectedLabel} — ${phaseCopy[phase]}${deviceInfo?.androidVersion ? ` (Android ${deviceInfo.androidVersion})` : ''}。点击展开`}
-                placement="left"
-              >
-                <button
-                  type="button"
-                  className="phone-pane-collapse-btn"
-                  aria-label="展开手机面板"
-                  onClick={() => setIsPhonePaneCollapsed(false)}
-                >
-                  <MenuUnfoldOutlined />
-                </button>
-              </Tooltip>
-            </div>
+            <div className="target-pane is-collapsed" />
           ) : (
-            <div className="target-pane-wrapper">
-              <div className="target-pane-collapse-corner">
-                <Tooltip title="折叠手机面板 (⌘⌥B)">
-                  <button
-                    type="button"
-                    className="phone-pane-collapse-btn"
-                    aria-label="折叠手机面板"
-                    onClick={() => setIsPhonePaneCollapsed(true)}
-                  >
-                    <MenuFoldOutlined />
-                  </button>
-                </Tooltip>
-              </div>
-              <PhoneStage
-                canvasRef={canvasRef}
-                castError={castError}
-                checks={checks}
-                connectedLabel={connectedLabel}
-                deviceInfo={deviceInfo}
-                isCastSideCollapsed={isCastSideCollapsed}
-                isConnecting={isConnecting}
-                onCastSideCollapsedChange={setIsCastSideCollapsed}
-                onCastToggle={handleCastToggle}
-                onClearCastError={() => setCastError('')}
-                onPointer={handlePointer}
-                phase={phase}
-                phaseDetail={phaseDetail}
-                serverLogs={serverLogs}
-                session={session}
-                support={support}
-                videoSize={videoSize}
-              />
-            </div>
+            <PhoneStage
+              canvasRef={canvasRef}
+              castError={castError}
+              checks={checks}
+              connectedLabel={connectedLabel}
+              deviceInfo={deviceInfo}
+              isCastSideCollapsed={isCastSideCollapsed}
+              isConnecting={isConnecting}
+              onCastSideCollapsedChange={setIsCastSideCollapsed}
+              onCastToggle={handleCastToggle}
+              onClearCastError={() => setCastError('')}
+              onPointer={handlePointer}
+              phase={phase}
+              phaseDetail={phaseDetail}
+              serverLogs={serverLogs}
+              session={session}
+              support={support}
+              videoSize={videoSize}
+            />
           )}
         </main>
       </XProvider>

@@ -26,6 +26,47 @@
   -webkit-app-region: drag;
 }
 
+/* 左上角折叠按钮 — Electron traffic light 区域 */
+.collapse-corner-left {
+  position: fixed;
+  left: 48px;
+  top: 8px;
+  z-index: 20;
+  -webkit-app-region: no-drag;
+}
+
+/* 右上角折叠按钮 */
+.collapse-corner-right {
+  position: fixed;
+  right: 24px;
+  top: 8px;
+  z-index: 20;
+  -webkit-app-region: no-drag;
+}
+
+.collapse-corner-btn {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  color: var(--color-text-muted);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+  font-size: 16px;
+}
+
+.collapse-corner-btn:hover,
+.collapse-corner-btn:focus-visible {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  outline: none;
+}
+
 .conversations-sidebar {
   grid-column: 1;
   min-width: 0;
@@ -48,46 +89,6 @@
 
 .conversations-sidebar.is-collapsed .conversations-list {
   display: none;
-}
-
-.sidebar-toggle-bar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 10px 0 6px;
-  flex-shrink: 0;
-}
-
-.conversations-sidebar.is-collapsed .sidebar-toggle-bar {
-  padding: 12px 0;
-  justify-content: center;
-}
-
-.sidebar-toggle-btn {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 8px;
-  color: var(--color-text-muted);
-  background: transparent;
-  cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    color 140ms ease,
-    transform 140ms ease;
-}
-
-.sidebar-toggle-btn:hover,
-.sidebar-toggle-btn:focus-visible {
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  outline: none;
-}
-
-.sidebar-toggle-btn:active {
-  transform: scale(0.92);
 }
 
 .conversations-list {
@@ -184,61 +185,10 @@
   transition: width 200ms ease, min-width 200ms ease, opacity 200ms ease, border-color 200ms ease, background-color 200ms ease;
 }
 
-.target-pane-wrapper {
-  grid-column: 4;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  min-height: calc(100vh - 56px);
-}
-
-.target-pane-wrapper .target-pane {
-  grid-column: auto;
-  height: 100%;
-}
-
-.target-pane-collapse-corner {
-  display: flex;
-  justify-content: flex-end;
-  padding: 0 2px 6px 0;
-}
-
-.phone-pane-collapse-btn {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 0;
-  border-radius: 8px;
-  color: var(--color-text-muted);
-  background: transparent;
-  cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    color 140ms ease,
-    transform 140ms ease;
-  -webkit-app-region: no-drag;
-}
-
-.phone-pane-collapse-btn:hover,
-.phone-pane-collapse-btn:focus-visible {
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  outline: none;
-}
-
-.phone-pane-collapse-btn:active {
-  transform: scale(0.92);
-}
-
 .target-pane.is-collapsed {
   grid-column: 4;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  background: transparent;
-  overflow: visible;
+  min-width: 0;
+  min-height: 0;
   height: calc(100vh - 56px);
 }
 
