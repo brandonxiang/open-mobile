@@ -14,6 +14,7 @@ export interface UseAgentRunOptions {
 export function useAgentRun({ provider, executeTool, getObservation }: UseAgentRunOptions) {
   const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [status, setStatus] = useState<AgentRunStatus>('idle');
+  const [thinking, setThinking] = useState<string | null>(null);
   const activeRunRef = useRef<ReturnType<typeof createAgentRun> | undefined>(undefined);
 
   const reset = useCallback(() => {
@@ -21,6 +22,7 @@ export function useAgentRun({ provider, executeTool, getObservation }: UseAgentR
     activeRunRef.current = undefined;
     setMessages([]);
     setStatus('idle');
+    setThinking(null);
   }, []);
 
   const submit = useCallback(
@@ -29,6 +31,7 @@ export function useAgentRun({ provider, executeTool, getObservation }: UseAgentR
       if (!trimmed) return;
 
       activeRunRef.current?.cancel();
+      setThinking(null);
 
       const userMessage: AgentMessage = {
         id: `user-${crypto.randomUUID()}`,
@@ -48,6 +51,15 @@ export function useAgentRun({ provider, executeTool, getObservation }: UseAgentR
       for await (const event of run.events) {
         if (event.type === 'status') {
           setStatus(event.status);
+          if (event.status !== 'thinking' && event.status !== 'executing-tool') {
+            setThinking(null);
+          }
+          continue;
+        }
+
+        if (event.type === 'thinking') {
+          setThinking(event.message.content);
+          setMessages((current) => [...current, event.message]);
           continue;
         }
 
@@ -64,6 +76,7 @@ export function useAgentRun({ provider, executeTool, getObservation }: UseAgentR
   return {
     messages,
     status,
+    thinking,
     submit,
     cancel,
     reset,

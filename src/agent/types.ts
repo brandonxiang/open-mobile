@@ -65,8 +65,16 @@ export type AgentStatusMessage = {
   content: string;
 };
 
+export type AgentThinkingMessage = {
+  id: string;
+  role: 'assistant';
+  kind: 'thinking';
+  content: string;
+};
+
 export type AgentMessage =
   | AgentTextMessage
   | AgentToolCallMessage
   | AgentToolResultMessage
-  | AgentStatusMessage;
+  | AgentStatusMessage
+  | AgentThinkingMessage;

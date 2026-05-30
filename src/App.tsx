@@ -103,9 +103,9 @@ function getShellPaneWidth(shell: HTMLElement | null) {
   // 读取当前 sidebar 和 phone 的实际宽度（考虑折叠状态）
   const sidebarWidthStr = shellStyle.getPropertyValue('--sidebar-width').trim();
   const phoneWidthStr = shellStyle.getPropertyValue('--phone-width').trim();
-  const sidebarWidth = Number.parseInt(sidebarWidthStr, 10) || 44;
+  const sidebarWidth = Number.parseInt(sidebarWidthStr, 10) || 0;
   const phoneWidth =
-    phoneWidthStr === '44px' ? 44 : Number.parseInt(phoneWidthStr, 10) || DEFAULT_ASSISTANT_WIDTH;
+    phoneWidthStr === '0px' ? 0 : Number.parseInt(phoneWidthStr, 10) || DEFAULT_ASSISTANT_WIDTH;
 
   return contentWidth - RESIZER_WIDTH - SHELL_COLUMN_GAP * gapCount - sidebarWidth - phoneWidth;
 }
@@ -125,6 +125,14 @@ function getAssistantMaxWidth(shell: HTMLElement | null) {
 }
 
 function formatAgentMessage(message: AgentMessage): ReviewMessage {
+  if (message.kind === 'thinking') {
+    return {
+      key: message.id,
+      role: 'ai',
+      content: message.content,
+    };
+  }
+
   if (message.kind === 'tool-call') {
     const actionLabel = message.toolCall.name === 'listApps' ? 'ADB 操作' : '手机操作';
     return {
@@ -235,7 +243,9 @@ function App() {
       prev.map((c) => {
         if (c.key !== activeKey) return c;
 
-        const runMessages = agentRun.messages.map(formatAgentMessage);
+        const runMessages = agentRun.messages
+          .filter((m) => m.kind !== 'thinking')
+          .map(formatAgentMessage);
         // 去重：已有相同 key 的消息不重复添加
         const existingKeys = new Set(c.history.map((m) => m.key));
         const newMessages = runMessages.filter((m) => !existingKeys.has(m.key));
@@ -522,7 +532,7 @@ function App() {
     const shellStyle = getComputedStyle(shell);
     const shellPaddingLeft = Number.parseFloat(shellStyle.paddingLeft) || 0;
     const sidebarWidthStr = shellStyle.getPropertyValue('--sidebar-width').trim();
-    const actualSidebarWidth = Number.parseInt(sidebarWidthStr, 10) || 44;
+    const actualSidebarWidth = Number.parseInt(sidebarWidthStr, 10) || 0;
     const offsetX = clientX - shellRect.left - shellPaddingLeft - actualSidebarWidth;
     setAssistantWidth(clampNumber(offsetX, MIN_ASSISTANT_WIDTH, assistantMaxWidth));
   };
@@ -596,8 +606,9 @@ function App() {
     : 'Android USB';
   const shellStyle = {
     '--assistant-width': `${assistantWidth}px`,
-    '--sidebar-width': isSidebarCollapsed ? '44px' : '220px',
-    '--phone-width': isPhonePaneCollapsed ? '44px' : 'minmax(400px, 1fr)',
+    '--sidebar-width': isSidebarCollapsed ? '0px' : '220px',
+    '--phone-width': isPhonePaneCollapsed ? '0px' : 'minmax(400px, 1fr)',
+    '--grid-gap': isSidebarCollapsed || isPhonePaneCollapsed ? '0px' : '10px',
   } as CSSProperties;
 
   const resetAssistantWidth = () => {
@@ -707,6 +718,7 @@ function App() {
             onSubmit={handleSubmitMessage}
             prompts={piPrompts}
             runStatus={agentRun.status}
+            thinking={agentRun.thinking}
           />
 
           <button

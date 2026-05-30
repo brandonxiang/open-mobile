@@ -9,7 +9,7 @@ import {
   SettingOutlined,
   UserOutlined,
 } from '@ant-design/icons';
-import { Bubble, Sender, Suggestion } from '@ant-design/x';
+import { Bubble, Sender, Suggestion, Think } from '@ant-design/x';
 import type { BubbleItemType } from '@ant-design/x';
 import { Avatar, Tooltip } from 'antd';
 import type { AgentRunStatus } from '@/agent/types';
@@ -45,6 +45,7 @@ export interface AgentConversationProps {
   runStatus?: AgentRunStatus;
   onNewConversation?: () => void;
   prompts?: PiPromptTemplate[];
+  thinking?: string | null;
 }
 
 // ---- pi 内置命令 id → icon 映射 ----
@@ -115,6 +116,7 @@ export function AgentConversation({
   runStatus = 'idle',
   onNewConversation,
   prompts = [],
+  thinking = null,
 }: AgentConversationProps) {
   const isRunning =
     runStatus === 'thinking' ||
@@ -152,6 +154,8 @@ export function AgentConversation({
     [],
   );
 
+  const isThinking = runStatus === 'thinking' && thinking != null;
+
   const handleSuggestionSelect = (value: string, _selectedItems: SuggestionItem[]) => {
     const { action, text } = resolveAction(value);
 
@@ -184,6 +188,17 @@ export function AgentConversation({
   return (
     <section className="assistant-pane" aria-label="AI review conversation">
       <div className="conversation-frame">
+        {isThinking ? (
+          <div className="thinking-panel">
+            <Think
+              title="深度思考中…"
+              loading={true}
+              defaultExpanded={true}
+            >
+              {thinking}
+            </Think>
+          </div>
+        ) : null}
         <Bubble.List className="conversation-list" items={messages} role={bubbleRoles} autoScroll />
       </div>
 

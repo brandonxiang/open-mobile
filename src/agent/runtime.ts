@@ -3,6 +3,7 @@ import type {
   AgentObservation,
   AgentRunStatus,
   AgentTextMessage,
+  AgentThinkingMessage,
   AgentToolResult,
   AgentToolResultMessage,
 } from './types';
@@ -16,6 +17,10 @@ export type AgentProviderEvent =
   | {
       type: 'tool-call';
       toolCall: PhoneToolCall;
+    }
+  | {
+      type: 'thinking';
+      content: string;
     };
 
 export interface AgentProviderContext {
@@ -46,6 +51,10 @@ export type AgentRunEvent =
       type: 'tool-result';
       message: AgentToolResultMessage;
       result: AgentToolResult;
+    }
+  | {
+      type: 'thinking';
+      message: AgentThinkingMessage;
     };
 
 export interface CreateAgentRunOptions {
@@ -103,6 +112,11 @@ async function* streamAgentRun(
         continue;
       }
 
+      if (event.type === 'thinking') {
+        yield thinkingEvent(event.content);
+        continue;
+      }
+
       const toolMessageId = `${runId}-${toolMessageIndex}`;
       toolMessageIndex += 1;
 
@@ -153,6 +167,18 @@ function textEvent(content: string): AgentRunEvent {
       id: `assistant-${crypto.randomUUID()}`,
       role: 'assistant',
       kind: 'text',
+      content,
+    },
+  };
+}
+
+function thinkingEvent(content: string): AgentRunEvent {
+  return {
+    type: 'thinking',
+    message: {
+      id: `thinking-${crypto.randomUUID()}`,
+      role: 'assistant',
+      kind: 'thinking',
       content,
     },
   };
