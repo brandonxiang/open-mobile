@@ -29,8 +29,8 @@
 /* 左上角折叠按钮 — Electron traffic light 区域 */
 .collapse-corner-left {
   position: fixed;
-  left: 72px;
-  top: 8px;
+  left: 92px;
+  top: 12px;
   z-index: 20;
   -webkit-app-region: no-drag;
 }
@@ -39,7 +39,7 @@
 .collapse-corner-right {
   position: fixed;
   right: 24px;
-  top: 8px;
+  top: 12px;
   z-index: 20;
   -webkit-app-region: no-drag;
 }
