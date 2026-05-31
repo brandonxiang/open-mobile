@@ -16,6 +16,11 @@ export type AgentProviderEvent =
   | {
       type: 'tool-call';
       toolCall: PhoneToolCall;
+    }
+  | {
+      type: 'tool-result';
+      toolCallId: string;
+      result: AgentToolResult;
     };
 
 export interface AgentProviderContext {
@@ -26,6 +31,9 @@ export interface AgentProviderContext {
 
 export interface AgentProvider {
   run: (context: AgentProviderContext) => AsyncIterable<AgentProviderEvent>;
+  /** Whether this provider handles tool execution internally (e.g., Pi AgentSession).
+   *  When false (default), the runtime calls executeTool for each tool-call event. */
+  handlesToolExecution?: boolean;
 }
 
 export type AgentRunEvent =
@@ -77,6 +85,7 @@ async function* streamAgentRun(
 ): AsyncGenerator<AgentRunEvent> {
   const runId = crypto.randomUUID();
   let toolMessageIndex = 0;
+  const piHandlesTools = provider.handlesToolExecution === true;
 
   yield { type: 'status', status: 'thinking' };
 
@@ -103,40 +112,53 @@ async function* streamAgentRun(
         continue;
       }
 
+      // tool-result: passed through from provider (Pi AgentSession)
+      if (event.type === 'tool-result') {
+        const trMessageId = `${runId}-${toolMessageIndex}`;
+        toolMessageIndex += 1;
+        const trMessage: AgentToolResultMessage = {
+          id: `result-${trMessageId}-${event.toolCallId}`,
+          role: 'tool',
+          kind: 'tool-result',
+          toolCallId: event.toolCallId,
+          result: event.result,
+        };
+        yield { type: 'tool-result', message: trMessage, result: event.result };
+        await getObservation?.();
+        if (!event.result.ok) {
+          yield { type: 'status', status: 'failed' };
+          return;
+        }
+        continue;
+      }
+
+      // tool-call
       const toolMessageId = `${runId}-${toolMessageIndex}`;
       toolMessageIndex += 1;
-
       const toolCallMessage: AgentMessage = {
         id: `message-${toolMessageId}-${event.toolCall.id}`,
         role: 'assistant',
         kind: 'tool-call',
         toolCall: event.toolCall,
       };
-      yield {
-        type: 'tool-call',
-        message: toolCallMessage,
-        toolCall: event.toolCall,
-      };
+      yield { type: 'tool-call', message: toolCallMessage, toolCall: event.toolCall };
 
-      const result = await executeTool(event.toolCall);
-      const resultMessage: AgentToolResultMessage = {
-        id: `result-${toolMessageId}-${event.toolCall.id}`,
-        role: 'tool',
-        kind: 'tool-result',
-        toolCallId: event.toolCall.id,
-        result,
-      };
-      yield {
-        type: 'tool-result',
-        message: resultMessage,
-        result,
-      };
-
-      await getObservation?.();
-
-      if (!result.ok) {
-        yield { type: 'status', status: 'failed' };
-        return;
+      // If provider handles tools (Pi), result comes as separate event. Otherwise, execute here.
+      if (!piHandlesTools) {
+        const result = await executeTool(event.toolCall);
+        const resultMessage: AgentToolResultMessage = {
+          id: `result-${toolMessageId}-${event.toolCall.id}`,
+          role: 'tool',
+          kind: 'tool-result',
+          toolCallId: event.toolCall.id,
+          result,
+        };
+        yield { type: 'tool-result', message: resultMessage, result };
+        await getObservation?.();
+        if (!result.ok) {
+          yield { type: 'status', status: 'failed' };
+          return;
+        }
       }
     }
 

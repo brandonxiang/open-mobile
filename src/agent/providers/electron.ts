@@ -1,6 +1,6 @@
 import type { PhoneToolCall } from '../tools';
 import type { AgentProvider, AgentProviderEvent } from '../runtime';
-import type { AgentObservation } from '../types';
+import type { AgentObservation, AgentToolResult } from '../types';
 import type { AgentProviderConfig } from './config';
 
 export interface ElectronAgentRunRequest {
@@ -14,6 +14,11 @@ export interface ElectronAgentRunResponse {
   events?: AgentProviderEvent[];
   error?: string;
 }
+
+export type ElectronAgentEvent =
+  | { type: 'text'; content: string }
+  | { type: 'tool-call'; toolCall: PhoneToolCall }
+  | { type: 'tool-result'; toolCallId: string; result: AgentToolResult };
 export interface PiPromptResponse {
   ok: boolean;
   prompts: Array<{
@@ -32,7 +37,11 @@ declare global {
         electron?: string;
       };
       agent?: {
-        run: (request: ElectronAgentRunRequest) => Promise<ElectronAgentRunResponse>;
+        startRun: (request: ElectronAgentRunRequest) => void;
+        cancel: () => void;
+        onEvent: (callback: (event: ElectronAgentEvent) => void) => () => void;
+        onDone: (callback: (data: object) => void) => () => void;
+        onError: (callback: (err: { error: string }) => void) => () => void;
       };
       prompts?: {
         list: () => Promise<PiPromptResponse>;
@@ -43,6 +52,7 @@ declare global {
 
 export function createElectronAgentProvider(config: AgentProviderConfig): AgentProvider {
   return {
+    handlesToolExecution: true, // Pi AgentSession executes tools in main process
     async *run({ userMessage, observation, signal }) {
       const bridge = window.openMobile?.agent;
       if (!bridge) {
@@ -50,32 +60,71 @@ export function createElectronAgentProvider(config: AgentProviderConfig): AgentP
         return;
       }
 
-      const response = await bridge.run({
-        userMessage,
-        observation,
-        provider: config,
-      });
+      const events: (() => void)[] = [];
+      const eventQueue: ElectronAgentEvent[] = [];
+      let resolveNext: (() => void) | null = null;
+      let done = false;
+      let error: string | undefined;
 
-      if (signal.aborted) return;
+      events.push(
+        bridge.onEvent((evt: ElectronAgentEvent) => {
+          eventQueue.push(evt);
+          resolveNext?.();
+        }),
+      );
+      events.push(
+        bridge.onDone(() => {
+          done = true;
+          resolveNext?.();
+        }),
+      );
+      events.push(
+        bridge.onError((err: { error: string }) => {
+          error = err.error;
+          done = true;
+          resolveNext?.();
+        }),
+      );
 
-      if (!response.ok) {
-        yield {
-          type: 'text',
-          content: response.error ?? 'AI provider 调用失败。',
-        };
-        return;
-      }
+      signal.addEventListener('abort', () => bridge.cancel(), { once: true });
 
-      for (const event of response.events ?? []) {
-        if (signal.aborted) return;
-        if (event.type === 'tool-call') {
-          yield {
-            type: 'tool-call',
-            toolCall: event.toolCall satisfies PhoneToolCall,
-          };
-        } else {
-          yield event;
+      bridge.startRun({ userMessage, observation, provider: config });
+
+      try {
+        while (!done && !signal.aborted) {
+          if (eventQueue.length > 0) {
+            const event = eventQueue.shift()!;
+            if (event.type === 'tool-call') {
+              yield { type: 'tool-call', toolCall: event.toolCall satisfies PhoneToolCall };
+            } else if (event.type === 'tool-result') {
+              yield { type: 'tool-result', toolCallId: event.toolCallId, result: event.result };
+            } else {
+              yield event;
+            }
+          } else {
+            await new Promise<void>((r) => {
+              resolveNext = r;
+            });
+          }
         }
+
+        // Drain remaining events
+        while (eventQueue.length > 0) {
+          const event = eventQueue.shift()!;
+          if (event.type === 'tool-call') {
+            yield { type: 'tool-call', toolCall: event.toolCall satisfies PhoneToolCall };
+          } else if (event.type === 'tool-result') {
+            yield { type: 'tool-result', toolCallId: event.toolCallId, result: event.result };
+          } else {
+            yield event;
+          }
+        }
+
+        if (error) {
+          yield { type: 'text', content: error };
+        }
+      } finally {
+        events.forEach((fn) => fn());
       }
     },
   };

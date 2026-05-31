@@ -21,6 +21,7 @@ type NormalizedPoint = {
 
 interface AdbListAppsRequest {
   includeSystemApps?: boolean;
+  showLabels?: boolean;
   serial?: string;
 }
 
@@ -99,6 +100,7 @@ async function executeListApps(
     try {
       const packages = await options.castSession.listApps({
         includeSystemApps: call.arguments.includeSystemApps,
+        showLabels: call.arguments.showLabels,
       });
       return formatListAppsResult(packages, options.castSession.device.serial);
     } catch (error) {

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { AdbScrcpyExitedError } from '@yume-chan/adb-scrcpy';
 import { AdbDaemonWebUsbDevice } from '@yume-chan/adb-daemon-webusb';
-import { formatAndroidCastError, getAndroidCastSupport, mapPointerToVideo } from './androidCast';
+import {
+  formatAndroidCastError,
+  formatPackageLine,
+  getAndroidCastSupport,
+  mapPointerToVideo,
+} from './androidCast';
 
 describe('androidCast', () => {
   it('maps pointer coordinates into video space and clamps edges', () => {
@@ -40,6 +45,22 @@ describe('androidCast', () => {
     expect(formatAndroidCastError(new AdbDaemonWebUsbDevice.DeviceBusyError())).toContain(
       'adb kill-server',
     );
+  });
+
+  describe('formatPackageLine', () => {
+    it('formats a package with a Chinese label', () => {
+      expect(formatPackageLine('package:com.luna.music 汽水音乐')).toBe(
+        'com.luna.music (汽水音乐)',
+      );
+    });
+
+    it('formats a package without a label', () => {
+      expect(formatPackageLine('package:com.luna.music')).toBe('com.luna.music');
+    });
+
+    it('handles empty string', () => {
+      expect(formatPackageLine('')).toBe('');
+    });
   });
 
   it('reports browser support as a structured object', () => {

@@ -50,6 +50,18 @@ describe('agent tool contracts', () => {
     });
   });
 
+  it('accepts listApps with showLabels', () => {
+    const result = validatePhoneToolCall({
+      id: 'tool-showlabels',
+      name: 'listApps',
+      arguments: { showLabels: true },
+    });
+    expect(result).toMatchObject({
+      name: 'listApps',
+      arguments: { showLabels: true },
+    });
+  });
+
   it('rejects invalid phone tool payloads', () => {
     expect(() =>
       validatePhoneToolCall({ id: 'bad-x', name: 'tap', arguments: { x: 1.2, y: 0.5 } }),

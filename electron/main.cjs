@@ -206,7 +206,8 @@ function buildAgentPrompt(request) {
   return [
     'You are OpenMobile. Output ONLY compact JSON: {"events":[{"type":"text","content":"..."},{"type":"tool-call","toolCall":{"id":"tool-1","name":"tap","arguments":{"x":0.5,"y":0.5}}}]}',
     'Never edit files or run shell commands. Use only these phone tools:',
-    'tap{x,y}; longPress{x,y,durationMs}; swipe{fromX,fromY,toX,toY,durationMs}; typeText{text}; pressBack{}; pressHome{}; keyPress{key:"back"|"home"|"enter"}; wait{durationMs}; screenshot{}; launchApp{packageName?,appName?,activityName?}; focusApp{packageName?,appName?}; listApps{includeSystemApps?,serial?}.',
+    'tap{x,y}; longPress{x,y,durationMs}; swipe{fromX,fromY,toX,toY,durationMs}; typeText{text}; pressBack{}; pressHome{}; keyPress{key:"back"|"home"|"enter"}; wait{durationMs}; screenshot{}; launchApp{packageName?,appName?,activityName?}; focusApp{packageName?,appName?}; listApps{includeSystemApps?,showLabels?,serial?}.',
+    'When user asks to open an app by Chinese name: (1) listApps{showLabels:true}. If labels show like "pkg (名称)", identify the match and call launchApp{packageName}. If no labels, call launchApp{appName} — per-package lookup will handle it.',
     'Coordinates are normalized 0..1. Avoid destructive actions; ask for confirmation in text if risky.',
     `OBS ${JSON.stringify(compactObservation(request.observation))}`,
     `USER ${request.userMessage}`,
@@ -539,227 +540,480 @@ async function resolvePiModel(modelName) {
   }
 }
 
-async function runPiProvider(request) {
-  const timer = createTimer();
-  const modelName = typeof request.provider?.model === 'string' ? request.provider.model.trim() : '';
+// ============================================================================
+// Pi AgentSession — multi-turn agent loop with custom phone tools
+// ============================================================================
 
+let piAgentSessions = new Map();
+let screenSizeCache = {};
+let piTypeBoxRef = undefined;
+
+async function getAdbSerial() {
+  return resolveAdbSerial(undefined);
+}
+
+async function getScreenSize(serial) {
+  if (!screenSizeCache[serial]) {
+    const output = await runAdb(['-s', serial, 'shell', 'wm', 'size']);
+    var match = output.match(/(\d+)x(\d+)/);
+    screenSizeCache[serial] = match
+      ? { width: parseInt(match[1], 10), height: parseInt(match[2], 10) }
+      : { width: 1080, height: 1920 };
+  }
+  return screenSizeCache[serial];
+}
+
+async function runAdbQuiet(args) {
+  var output = await runAdb(args);
+  return output;
+}
+
+async function ensurePiTypeBox() {
+  if (!piTypeBoxRef) {
+    var tb = await Function('return import("@sinclair/typebox")')();
+    piTypeBoxRef = tb.Type;
+  }
+  return piTypeBoxRef;
+}
+
+async function buildPhoneToolDefinitions() {
+  var Type = await ensurePiTypeBox();
+
+  function def(name, label, desc, params, execute) {
+    // Init Pi SDK to get defineTool
+    return { _name: name, _label: label, _desc: desc, _params: params, _execute: execute };
+  }
+
+  // Will resolve once we have the piModule loaded
+  return [
+    def('tap', 'Tap', 'Tap at normalized coordinates (0..1) on the device screen.', {
+      x: Type.Number({ description: 'Normalized x (0..1)' }),
+      y: Type.Number({ description: 'Normalized y (0..1)' }),
+    }, async function (_id, _ctx, params) {
+      var serial = await getAdbSerial();
+      var size = await getScreenSize(serial);
+      var px = Math.round(params.x * size.width);
+      var py = Math.round(params.y * size.height);
+      await runAdbQuiet(['-s', serial, 'shell', 'input', 'tap', String(px), String(py)]);
+      return {
+        content: [{ type: 'text', text: 'Tapped at ' + Math.round(params.x * 100) + '%, ' + Math.round(params.y * 100) + '%' }],
+        details: {},
+      };
+    }),
+
+    def('longPress', 'Long Press', 'Long-press at normalized coordinates.', {
+      x: Type.Number({ description: 'Normalized x (0..1)' }),
+      y: Type.Number({ description: 'Normalized y (0..1)' }),
+      durationMs: Type.Number({ description: 'Press duration in milliseconds' }),
+    }, async function (_id, _ctx, params) {
+      var serial = await getAdbSerial();
+      var size = await getScreenSize(serial);
+      var px = Math.round(params.x * size.width);
+      var py = Math.round(params.y * size.height);
+      await runAdbQuiet(['-s', serial, 'shell', 'input', 'swipe', String(px), String(py), String(px), String(py), String(params.durationMs)]);
+      return {
+        content: [{ type: 'text', text: 'Long-pressed at ' + Math.round(params.x * 100) + '%, ' + Math.round(params.y * 100) + '% for ' + params.durationMs + 'ms' }],
+        details: {},
+      };
+    }),
+
+    def('swipe', 'Swipe', 'Swipe from one point to another.', {
+      fromX: Type.Number({ description: 'Start x (0..1)' }),
+      fromY: Type.Number({ description: 'Start y (0..1)' }),
+      toX: Type.Number({ description: 'End x (0..1)' }),
+      toY: Type.Number({ description: 'End y (0..1)' }),
+      durationMs: Type.Number({ description: 'Swipe duration in ms' }),
+    }, async function (_id, _ctx, params) {
+      var serial = await getAdbSerial();
+      var size = await getScreenSize(serial);
+      var fromPx = Math.round(params.fromX * size.width);
+      var fromPy = Math.round(params.fromY * size.height);
+      var toPx = Math.round(params.toX * size.width);
+      var toPy = Math.round(params.toY * size.height);
+      await runAdbQuiet(['-s', serial, 'shell', 'input', 'swipe', String(fromPx), String(fromPy), String(toPx), String(toPy), String(params.durationMs)]);
+      return {
+        content: [{ type: 'text', text: 'Swiped from (' + Math.round(params.fromX * 100) + '%,' + Math.round(params.fromY * 100) + '%) to (' + Math.round(params.toX * 100) + '%,' + Math.round(params.toY * 100) + '%)' }],
+        details: {},
+      };
+    }),
+
+    def('typeText', 'Type Text', 'Type text into the device.', {
+      text: Type.String({ description: 'Text to type' }),
+    }, async function (_id, _ctx, params) {
+      var serial = await getAdbSerial();
+      var text = params.text.replace(/["'\`\n\t]/g, ' ').replace(/[&<>|;]/g, '');
+      if (text.trim().length > 0) {
+        await runAdbQuiet(['-s', serial, 'shell', 'input', 'text', text.trim()]);
+      }
+      return { content: [{ type: 'text', text: 'Typed ' + params.text.length + ' characters' }], details: {} };
+    }),
+
+    def('pressBack', 'Press Back', 'Press the Android back button.', {}, async function () {
+      var serial = await getAdbSerial();
+      await runAdbQuiet(['-s', serial, 'shell', 'input', 'keyevent', '4']);
+      return { content: [{ type: 'text', text: 'Pressed back' }], details: {} };
+    }),
+
+    def('pressHome', 'Press Home', 'Press the Android home button.', {}, async function () {
+      var serial = await getAdbSerial();
+      await runAdbQuiet(['-s', serial, 'shell', 'input', 'keyevent', '3']);
+      return { content: [{ type: 'text', text: 'Pressed home' }], details: {} };
+    }),
+
+    def('keyPress', 'Key Press', 'Press a key by name.', {
+      key: Type.Union([
+        Type.Literal('back'),
+        Type.Literal('home'),
+        Type.Literal('enter'),
+      ], { description: 'Key name: back, home, or enter' }),
+    }, async function (_id, _ctx, params) {
+      var serial = await getAdbSerial();
+      var keycode = params.key === 'back' ? '4' : params.key === 'home' ? '3' : '66';
+      await runAdbQuiet(['-s', serial, 'shell', 'input', 'keyevent', keycode]);
+      return { content: [{ type: 'text', text: 'Pressed ' + params.key }], details: {} };
+    }),
+
+    def('wait', 'Wait', 'Wait for a specified duration.', {
+      durationMs: Type.Number({ description: 'Wait duration in milliseconds' }),
+    }, async function (_id, _ctx, params) {
+      var ms = Math.min(params.durationMs || 0, 30000);
+      if (ms > 0) {
+        await new Promise(function (resolve) { setTimeout(resolve, ms); });
+      }
+      return { content: [{ type: 'text', text: 'Waited ' + ms + 'ms' }], details: {} };
+    }),
+
+    def('screenshot', 'Screenshot', 'Capture a screenshot of the device.', {}, async function () {
+      var serial = await getAdbSerial();
+      var data = await new Promise(function (resolve) {
+        execFile('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], {
+          encoding: null,
+          maxBuffer: 1024 * 1024 * 10,
+          windowsHide: true,
+        }, function (err, stdout) {
+          resolve(err ? undefined : stdout);
+        });
+      });
+      var base64 = data ? data.toString('base64') : undefined;
+      var blocks = [{ type: 'text', text: 'Screenshot captured' }];
+      if (base64) {
+        blocks.push({ type: 'image', source: { type: 'base64', mediaType: 'image/png', data: base64 } });
+      }
+      return { content: blocks, details: {} };
+    }),
+
+    def('launchApp', 'Launch App', 'Launch an Android app by package name or display name.', {
+      packageName: Type.Optional(Type.String({ description: 'Android package name (e.g. com.example.app)' })),
+      appName: Type.Optional(Type.String({ description: 'Display name for fuzzy matching' })),
+      activityName: Type.Optional(Type.String({ description: 'Full activity name override' })),
+    }, async function (_id, _ctx, params) {
+      var serial = await getAdbSerial();
+      var pkg = params.packageName;
+      if (!pkg && params.appName) {
+        pkg = await resolveLaunchablePackageForAdb(serial, params.appName);
+      }
+      if (!pkg) {
+        throw new Error('No package name provided. Use packageName or appName for fuzzy matching.');
+      }
+      if (params.activityName) {
+        await runAdbQuiet(['-s', serial, 'shell', 'am', 'start', '-n', pkg + '/' + params.activityName]);
+      } else {
+        await runAdbQuiet(['-s', serial, 'shell', 'monkey', '-p', pkg, '-c', 'android.intent.category.LAUNCHER', '1']);
+      }
+      return { content: [{ type: 'text', text: 'Launched ' + pkg }], details: {} };
+    }),
+
+    def('focusApp', 'Focus App', 'Bring an already-running app to the foreground.', {
+      packageName: Type.Optional(Type.String({ description: 'Android package name' })),
+      appName: Type.Optional(Type.String({ description: 'Display name for fuzzy matching' })),
+    }, async function (_id, _ctx, params) {
+      var serial = await getAdbSerial();
+      var pkg = params.packageName;
+      if (!pkg && params.appName) {
+        pkg = await resolveLaunchablePackageForAdb(serial, params.appName);
+      }
+      if (!pkg) throw new Error('No package name provided.');
+      await runAdbQuiet(['-s', serial, 'shell', 'monkey', '-p', pkg, '-c', 'android.intent.category.LAUNCHER', '1']);
+      return { content: [{ type: 'text', text: 'Focused ' + pkg }], details: {} };
+    }),
+
+    def('listApps', 'List Apps', 'List installed packages on the device.', {
+      includeSystemApps: Type.Optional(Type.Boolean({ description: 'Include system apps' })),
+      showLabels: Type.Optional(Type.Boolean({ description: 'Try to show app display labels' })),
+      serial: Type.Optional(Type.String({ description: 'ADB device serial' })),
+    }, async function (_id, _ctx, params) {
+      var result = await listAdbApps(params);
+      if (!result.ok) throw new Error(result.error || 'listApps failed');
+      var visible = (result.packages || []).slice(0, 80);
+      var summary = 'Found ' + result.packages.length + ' apps' + (result.deviceSerial ? ' (' + result.deviceSerial + ')' : '') + ':\n' + visible.join('\n');
+      if (result.packages.length > 80) summary += '\n... and ' + (result.packages.length - 80) + ' more apps';
+      return { content: [{ type: 'text', text: summary }], details: {} };
+    }),
+  ];
+}
+
+// --- App resolution (CJS copy of resolveLaunchablePackage logic) ---
+
+var appSearchTokensCache = {};
+
+function createAppSearchTokensCjs(appName) {
+  if (appSearchTokensCache[appName]) return appSearchTokensCache[appName];
+  var normalized = appName
+    .replace(/[【】\[\]（）()（）\s_-]+/g, ' ')
+    .replace(/[^\u4e00-\u9fa5a-zA-Z0-9 ]/g, '')
+    .trim()
+    .toLowerCase();
+  var words = normalized.split(/\s+/).filter(Boolean);
+  var tokens = [normalized.replace(/\s+/g, ''), ...words];
+  if (normalized.length > 3) tokens.unshift(normalized);
+  appSearchTokensCache[appName] = tokens.filter(function (t, i, a) { return a.indexOf(t) === i; });
+  return appSearchTokensCache[appName];
+}
+
+function normalizeSearchTextCjs(text) {
+  return text
+    .replace(/[【】\[\]（）()\s_-]+/g, '')
+    .replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+async function resolveLaunchablePackageForAdb(serial, appName) {
+  // Step 1: launcher activities matching
+  var launcherOutput = await runAdb(['-s', serial, 'shell', 'cmd', 'package', 'query-activities', '--brief', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER']);
+  var activities = launcherOutput.split(/\r?\n/)
+    .map(function (line) { return line.trim(); })
+    .map(function (line) { var m = line.match(/^([a-zA-Z][\w]*(?:\.[\w]+)+)\/(.+)$/); return m ? { packageName: m[1], activityName: m[2] } : null; })
+    .filter(Boolean);
+
+  var candidates = createAppSearchTokensCjs(appName);
+  for (var i = 0; i < activities.length; i++) {
+    var normalized = normalizeSearchTextCjs(activities[i].packageName + ' ' + activities[i].activityName);
+    for (var j = 0; j < candidates.length; j++) {
+      if (normalized.includes(candidates[j])) return activities[i].packageName;
+    }
+  }
+
+  // Step 2: package name matching
+  var pkgsOutput = await runAdb(['-s', serial, 'shell', 'pm', 'list', 'packages', '-3']);
+  var packages = pkgsOutput.split(/\r?\n/)
+    .map(function (line) { return line.trim(); })
+    .filter(function (line) { return line.startsWith('package:'); })
+    .map(function (line) { return line.replace(/^package:/, '').trim(); });
+
+  for (var k = 0; k < packages.length; k++) {
+    var pkgNormalized = normalizeSearchTextCjs(packages[k]);
+    for (var l = 0; l < candidates.length; l++) {
+      if (pkgNormalized.includes(candidates[l])) return packages[k];
+    }
+  }
+
+  // Step 3: per-package label matching (slow, called rarely)
+  for (var m = 0; m < packages.length; m++) {
+    var label = await getPackageLabelForAdb(serial, packages[m]);
+    if (!label) continue;
+    var labelNormalized = normalizeSearchTextCjs(label);
+    for (var n = 0; n < candidates.length; n++) {
+      if (labelNormalized.includes(candidates[n])) return packages[m];
+    }
+  }
+
+  throw new Error('No package found matching \'' + appName + '\'. Try providing the exact package name.');
+}
+
+async function getPackageLabelForAdb(serial, pkg) {
+  try {
+    var output = await runAdb(['-s', serial, 'shell', 'dumpsys', 'package', pkg]);
+    var lines = output.split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var match = lines[i].trim().match(/^label=([^\s]+)/);
+      if (match) return match[1];
+    }
+  } catch (_) {}
+  return undefined;
+}
+
+// --- Agent session run ---
+
+function convertPiEventToProvider(event) {
+  if (event.type === 'message_update') {
+    var msg = event.assistantMessageEvent;
+    if (msg && msg.type === 'text_delta') {
+      return { type: 'text', content: msg.delta };
+    }
+    return null;
+  }
+
+  if (event.type === 'tool_execution_start') {
+    return {
+      type: 'tool-call',
+      toolCall: {
+        id: event.toolCallId || 'tool-' + Date.now(),
+        name: event.toolName,
+        arguments: event.toolInput || {},
+      },
+    };
+  }
+
+  if (event.type === 'tool_execution_end') {
+    var resultText = '';
+    var contentList = event.toolResult ? event.toolResult.content : [];
+    if (Array.isArray(contentList) && contentList.length > 0) {
+      resultText = contentList.filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('\n');
+    }
+    return {
+      type: 'tool-result',
+      toolCallId: event.toolCallId || '',
+      result: {
+        ok: !event.isError,
+        summary: resultText,
+        error: event.isError ? resultText : undefined,
+      },
+    };
+  }
+
+  return null;
+}
+
+async function runPiAgentSession(webContents, request) {
+  var timer = createTimer();
   timer.mark('init-pi');
 
-  // 确保 pi SDK 已初始化
   await initPiSdk();
-
-  const piModel = await resolvePiModel(modelName);
-  if (!piModel) {
-    return {
-      ok: false,
-      error: modelName
-        ? `Pi Agent 未找到可用模型：${modelName}。请确认已在 pi 中配置凭据（/login 或环境变量）。`
-        : 'Pi Agent 没有可用的模型。请先在终端运行 `pi` 配置凭据（/login 或环境变量）。',
-    };
+  if (!piAuthStorage || !piModelRegistry) {
+    webContents.send('agent:error', { error: 'Pi SDK 初始化失败。' });
+    return;
   }
 
+  var modelName = typeof request.provider?.model === 'string' ? request.provider.model.trim() : '';
+  var piModel = await resolvePiModel(modelName);
+  if (!piModel) {
+    webContents.send('agent:error', {
+      error: modelName
+        ? 'Pi Agent 未找到可用模型：' + modelName
+        : 'Pi Agent 没有可用的模型。',
+    });
+    return;
+  }
   timer.mark('resolve-model');
 
-  const credential = await getPiCredential(piModel.provider);
+  var credential = await getPiCredential(piModel.provider);
   if (!credential) {
-    return {
-      ok: false,
-      error: `Pi Agent 没有找到 ${piModel.provider} 的 API key。请先在终端运行 \`pi\` 并 /login 或设置环境变量。`,
-    };
+    webContents.send('agent:error', {
+      error: 'Pi Agent 没有找到 ' + piModel.provider + ' 的 API key。',
+    });
+    return;
   }
-
   timer.mark('resolve-credential');
 
-  const prompt = buildAgentPrompt(request);
-  timer.mark('build-prompt');
+  // Resolve phone tool definitions (with TypeBox + piModule.defineTool)
+  var piModule = await Function('return import("@earendil-works/pi-coding-agent")')();
+  var Type = await ensurePiTypeBox();
 
-  logAgent('pi provider start', {
+  // Build the real tool definitions from our lazy descriptors
+  var descriptors = await buildPhoneToolDefinitions();
+
+  function makeRealTool(desc) {
+    var paramsSchema = Type.Object(desc._params);
+    var execute = desc._execute;
+    return piModule.defineTool({
+      name: desc._name,
+      label: desc._label,
+      description: desc._desc,
+      parameters: paramsSchema,
+      execute: execute,
+    });
+  }
+
+  var phoneTools = descriptors.map(makeRealTool);
+  var toolNames = phoneTools.map(function (t) { return t.name; });
+
+  logAgent('pi agent session start', {
     provider: piModel.provider,
     model: piModel.id,
+    tools: toolNames,
     request: summarizeAgentRequest(request),
   });
-  logAgentDebug('pi prompt', previewText(prompt, 4000));
+
+  var sessionId = 'session-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
 
   try {
-    const events = await callPiProviderApi(piModel, credential, prompt, timer);
-    if (!events) {
-      return {
-        ok: false,
-        error: 'Pi Agent API 返回空响应。',
-      };
-    }
-
-    logAgent('pi provider events', {
-      timing: timer.summary(),
-      events: summarizeProviderEvents(events),
+    var { session } = await piModule.createAgentSession({
+      model: piModel,
+      thinkingLevel: 'off',
+      authStorage: piAuthStorage,
+      modelRegistry: piModelRegistry,
+      sessionManager: piModule.SessionManager.inMemory(),
+      settingsManager: piModule.SettingsManager.inMemory({ compaction: { enabled: false }, retry: { enabled: false } }),
+      tools: toolNames,
+      customTools: phoneTools,
     });
-    return { ok: true, events };
+
+    piAgentSessions.set(sessionId, session);
+    timer.mark('create-session');
+
+    // Forward events to renderer
+    var unsubscribe = session.subscribe(function (event) {
+      var converted = convertPiEventToProvider(event);
+      if (converted) {
+        webContents.send('agent:event', converted);
+      }
+    });
+
+    // Build prompt
+    var prompt = buildAgentPrompt(request);
+    timer.mark('build-prompt');
+
+    logAgentDebug('pi session prompt', previewText(prompt, 4000));
+
+    // Run (blocks until complete)
+    await session.prompt(prompt);
+    timer.mark('session-done');
+
+    logAgent('pi session completed', { timing: timer.summary() });
+    webContents.send('agent:done', {});
+
+    unsubscribe();
+    session.dispose();
+    piAgentSessions.delete(sessionId);
   } catch (error) {
-    logAgent('pi provider failed', {
+    logAgent('pi session failed', {
       timing: timer.summary(),
       message: error instanceof Error ? error.message : String(error),
     });
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : 'Pi Agent API 调用失败。',
-    };
-  }
-}
 
-async function callPiProviderApi(piModel, credential, prompt, timer) {
-  const provider = piModel.provider;
-  const model = piModel.id;
+    var errorMessage = error instanceof Error ? error.message : 'Pi Agent API 调用失败。';
+    webContents.send('agent:error', { error: errorMessage });
 
-  if (provider === 'anthropic') {
-    return callAnthropicApi(credential, model, prompt, timer);
-  }
-
-  return callOpenAiCompatibleApi(credential, provider, model, prompt, timer);
-}
-
-async function callAnthropicApi(credential, model, prompt, timer) {
-  const apiKey = typeof credential === 'string' ? credential : credential?.apiKey;
-  const baseUrl =
-    process.env.OPENMOBILE_ANTHROPIC_BASE_URL || 'https://api.anthropic.com/v1';
-
-  const systemPrompt = [
-    'You are OpenMobile. You control an Android phone. Output ONLY valid JSON with an "events" array.',
-    'Each event is either {"type":"text","content":"..."} or {"type":"tool-call","toolCall":{"id":"tool-1","name":"tap","arguments":{"x":0.5,"y":0.5}}}.',
-    'Never edit files or run shell commands. Use only these phone tools:',
-    'tap{x,y}; longPress{x,y,durationMs}; swipe{fromX,fromY,toX,toY,durationMs}; typeText{text}; pressBack{}; pressHome{}; keyPress{key:"back"|"home"|"enter"}; wait{durationMs}; screenshot{}; launchApp{packageName?,appName?,activityName?}; focusApp{packageName?,appName?}; listApps{includeSystemApps?,serial?}.',
-    'Coordinates are normalized 0..1. Avoid destructive actions; ask for confirmation in text if risky.',
-  ].join('\n');
-
-  const response = await fetch(`${baseUrl.replace(/\/$/, '')}/messages`, {
-    method: 'POST',
-    headers: {
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 4096,
-      temperature: 0.2,
-      system: systemPrompt,
-      messages: [
-        {
-          role: 'user',
-          content: prompt,
-        },
-      ],
-    }),
-  });
-  timer.mark('api-call');
-
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(`Anthropic API 请求失败：${response.status} ${text.slice(0, 240)}`);
-  }
-
-  const payload = await response.json();
-  const content = payload?.content?.[0]?.text;
-  if (typeof content !== 'string') {
-    return undefined;
-  }
-
-  const events = parseProviderEventsFromContent(content);
-  if (events) {
-    return events;
-  }
-
-  return [{ type: 'text', content: content.trim() || 'Anthropic API 没有返回内容。' }];
-}
-
-async function callOpenAiCompatibleApi(credential, provider, model, prompt, timer) {
-  const apiKey = typeof credential === 'string' ? credential : credential?.apiKey;
-  const baseUrlEnvMap = {
-    openai: 'OPENMOBILE_OPENAI_BASE_URL',
-    deepseek: 'OPENMOBILE_DEEPSEEK_BASE_URL',
-  };
-  const envKey = baseUrlEnvMap[provider];
-  const defaultBaseUrls = {
-    openai: 'https://api.openai.com/v1',
-    deepseek: 'https://api.deepseek.com',
-    github: 'https://api.githubcopilot.com',
-  };
-  const baseUrl =
-    (envKey && process.env[envKey]) ||
-    process.env.OPENMOBILE_AI_BASE_URL ||
-    defaultBaseUrls[provider] ||
-    `https://api.${provider}.com`;
-
-  const response = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-      ...(provider === 'github' ? { 'Copilot-Integration-Id': 'vscode-chat' } : {}),
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0.2,
-      response_format: provider === 'github' ? undefined : { type: 'json_object' },
-      messages: [
-        {
-          role: 'system',
-          content: 'You return strict JSON only.',
-        },
-        {
-          role: 'user',
-          content: prompt,
-        },
-      ],
-    }),
-  });
-  timer.mark('api-call');
-
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(`${provider} API 请求失败：${response.status} ${text.slice(0, 240)}`);
-  }
-
-  const payload = await response.json();
-  const content = payload?.choices?.[0]?.message?.content;
-  if (typeof content !== 'string') {
-    return undefined;
-  }
-
-  try {
-    const parsed = JSON.parse(content);
-    const events = normalizeProviderEvents(parsed.events);
-    if (events.length > 0) {
-      return events;
+    var session = piAgentSessions.get(sessionId);
+    if (session) {
+      try { session.dispose(); } catch (_) {}
+      piAgentSessions.delete(sessionId);
     }
-  } catch {
-    // Not JSON, try to extract
   }
-
-  const events = parseProviderEventsFromContent(content);
-  if (events) {
-    return events;
-  }
-
-  return [{ type: 'text', content }];
 }
 
 function registerAgentIpc() {
-  ipcMain.handle('agent:run', async (_event, request = {}) => {
-    if (request.provider?.kind !== 'pi') {
-      return {
-        ok: false,
-        error: '当前仅支持 Pi Agent。请使用 Pi Agent provider。',
-      };
+  ipcMain.on('agent:start-run', async function (event, request) {
+    if (!request || request.provider?.kind !== 'pi') {
+      event.sender.send('agent:error', { error: '当前仅支持 Pi Agent。' });
+      return;
     }
 
     try {
-      return await runPiProvider(request);
+      await runPiAgentSession(event.sender, request);
     } catch (error) {
-      return {
-        ok: false,
+      event.sender.send('agent:error', {
         error: error instanceof Error ? error.message : 'AI provider 调用失败。',
-      };
+      });
     }
+  });
+
+  ipcMain.on('agent:cancel', function (event, _payload) {
+    // Find and abort the session for this webContents
+    piAgentSessions.forEach(function (session, id) {
+      try { session.abort(); } catch (_) {}
+    });
   });
 }
 
@@ -811,14 +1065,24 @@ function parseAdbDevices(output) {
     .filter((device) => device.serial && device.state === 'device');
 }
 
-function parseAdbPackageList(output) {
+function parseAdbPackageList(output, showLabels) {
   return output
     .split(/\r?\n/)
     .map((line) => line.trim())
+    .filter((line) => line.startsWith('package:'))
+    .map((line) => {
+      var withoutPrefix = line.replace(/^package:/, '').trim();
+      if (!showLabels) return withoutPrefix;
+      var spaceIndex = withoutPrefix.indexOf(' ');
+      if (spaceIndex > 0) {
+        var packageName = withoutPrefix.slice(0, spaceIndex);
+        var label = withoutPrefix.slice(spaceIndex + 1).trim();
+        if (label) return packageName + ' (' + label + ')';
+      }
+      return withoutPrefix;
+    })
     .filter(Boolean)
-    .map((line) => line.replace(/^package:/, '').trim())
-    .filter(Boolean)
-    .sort((left, right) => left.localeCompare(right));
+    .sort();
 }
 
 async function runAdb(args) {
@@ -858,13 +1122,26 @@ async function listAdbApps(request = {}) {
   const serial =
     typeof request.serial === 'string' && request.serial.trim() ? request.serial.trim() : undefined;
   const includeSystemApps = request.includeSystemApps === true;
+  var showLabels = request.showLabels === true;
   const resolvedSerial = await resolveAdbSerial(serial);
   const args = ['-s', resolvedSerial, 'shell', 'pm', 'list', 'packages'];
   if (!includeSystemApps) {
     args.push('-3');
   }
+  if (showLabels) {
+    args.push('--show-labels');
+  }
 
-  const packages = parseAdbPackageList(await runAdb(args));
+  var output = await runAdb(args);
+
+  // --show-labels not supported, retry without it
+  if (showLabels && !output.includes('package:')) {
+    showLabels = false;
+    args.pop();
+    output = await runAdb(args);
+  }
+
+  const packages = parseAdbPackageList(output, showLabels);
   return {
     ok: true,
     packages,
