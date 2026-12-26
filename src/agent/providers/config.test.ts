@@ -1,27 +1,38 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { getDefaultAgentProviderModel, normalizeAgentProviderConfig } from './config';
+import {
+  DEFAULT_AGENT_BASE_URL,
+  DEFAULT_AGENT_MODEL,
+  getDefaultAgentProviderModel,
+  normalizeAgentProviderConfig,
+} from './config';
 
 describe('agent provider config', () => {
-  it('keeps user-provided model', () => {
+  it('keeps user-provided values', () => {
     expect(
       normalizeAgentProviderConfig({
-        kind: 'pi',
-        model: 'gpt-4.1-mini',
+        kind: 'openai',
+        baseUrl: 'https://api.deepseek.com/v1/',
+        model: 'deepseek-chat',
+        apiKey: 'sk-test',
       }),
     ).toEqual({
-      kind: 'pi',
-      model: 'gpt-4.1-mini',
+      kind: 'openai',
+      baseUrl: 'https://api.deepseek.com/v1',
+      model: 'deepseek-chat',
+      apiKey: 'sk-test',
     });
   });
 
-  it('defaults to pi', () => {
-    expect(getDefaultAgentProviderModel('pi')).toBe('claude-sonnet-4-5');
+  it('defaults to the openai-compatible provider', () => {
+    expect(getDefaultAgentProviderModel('openai')).toBe(DEFAULT_AGENT_MODEL);
   });
 
-  it('falls back to default for unknown provider kinds', () => {
-    expect(normalizeAgentProviderConfig({ kind: 'unknown', model: '' })).toEqual({
-      kind: 'pi',
-      model: 'claude-sonnet-4-5',
+  it('falls back to defaults for unknown provider kinds and empty fields', () => {
+    expect(normalizeAgentProviderConfig({ kind: 'unknown', model: '', baseUrl: '  ' })).toEqual({
+      kind: 'openai',
+      baseUrl: DEFAULT_AGENT_BASE_URL,
+      model: DEFAULT_AGENT_MODEL,
+      apiKey: '',
     });
   });
 });

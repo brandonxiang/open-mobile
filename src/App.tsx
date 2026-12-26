@@ -22,13 +22,13 @@ import {
   DEFAULT_AGENT_PROVIDER_CONFIG,
   getDefaultAgentProviderModel,
   loadAgentProviderConfig,
+  normalizeAgentProviderConfig,
   saveAgentProviderConfig,
 } from '@/agent/providers/config';
 import type { AgentProviderConfig } from '@/agent/providers/config';
-import type { PiPromptResponse } from '@/agent/providers/electron';
-import { createElectronAgentProvider } from '@/agent/providers/electron';
+import { createOpenAIAgentProvider } from '@/agent/providers/openai';
 import { AgentConversation } from '@/components/AgentConversation';
-import type { PiPromptTemplate, ReviewMessage } from '@/components/AgentConversation';
+import type { ReviewMessage } from '@/components/AgentConversation';
 import { PhoneStage, phaseCopy } from '@/components/PhoneStage';
 import { useAgentRun } from '@/hooks/useAgentRun';
 import {
@@ -178,7 +178,6 @@ function App() {
   const [providerConfig, setProviderConfig] = useState<AgentProviderConfig>(() =>
     loadAgentProviderConfig(),
   );
-  const [piPrompts, setPiPrompts] = useState<PiPromptTemplate[]>([]);
 
   // ---- 多会话状态 ----
   const [conversations, setConversations] = useState<ConversationData[]>([createConversation()]);
@@ -186,7 +185,9 @@ function App() {
   const [renameTarget, setRenameTarget] = useState<ConversationData | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsBaseUrl, setSettingsBaseUrl] = useState(providerConfig.baseUrl);
   const [settingsModel, setSettingsModel] = useState(providerConfig.model);
+  const [settingsApiKey, setSettingsApiKey] = useState(providerConfig.apiKey);
   const activeConv = useMemo(
     () => conversations.find((c) => c.key === activeKey) ?? conversations[0],
     [conversations, activeKey],
@@ -198,10 +199,7 @@ function App() {
   const sessionRef = useRef<AndroidCastSession | null>(null);
   const support = useMemo(() => getAndroidCastSupport(), []);
 
-  const agentProvider = useMemo(
-    () => createElectronAgentProvider(providerConfig),
-    [providerConfig],
-  );
+  const agentProvider = useMemo(() => createOpenAIAgentProvider(providerConfig), [providerConfig]);
   const executeAgentTool = useCallback(
     (toolCall: Parameters<typeof executePhoneToolCall>[0]) =>
       executePhoneToolCall(toolCall, {
@@ -332,11 +330,7 @@ function App() {
   );
 
   const handleProviderConfigChange = useCallback((config: AgentProviderConfig) => {
-    const nextConfig = {
-      ...DEFAULT_AGENT_PROVIDER_CONFIG,
-      ...config,
-      model: config.model.trim() || getDefaultAgentProviderModel(config.kind),
-    };
+    const nextConfig = normalizeAgentProviderConfig(config);
     saveAgentProviderConfig(nextConfig);
     setProviderConfig(nextConfig);
   }, []);
@@ -376,19 +370,6 @@ function App() {
       })),
     [conversations],
   );
-
-  // ---- 加载 pi slash 命令 ----
-
-  useEffect(() => {
-    const bridge = window.openMobile;
-    if (!bridge?.prompts) return;
-
-    void bridge.prompts.list().then((result: PiPromptResponse) => {
-      if (result?.ok && Array.isArray(result.prompts)) {
-        setPiPrompts(result.prompts as PiPromptTemplate[]);
-      }
-    });
-  }, []);
 
   // ---- 键盘快捷键 ----
 
@@ -575,7 +556,7 @@ function App() {
       ok: support.webUsb,
     },
     {
-      label: 'ADB bridge',
+      label: 'ADB',
       value: session ? 'authorized' : phaseCopy[phase],
       ok: Boolean(session),
     },
@@ -705,7 +686,6 @@ function App() {
             onCancel={agentRun.cancel}
             onNewConversation={handleNewConversation}
             onSubmit={handleSubmitMessage}
-            prompts={piPrompts}
             runStatus={agentRun.status}
           />
 
@@ -775,34 +755,66 @@ function App() {
 
       {/* 设置弹窗 */}
       <Modal
-        title="Pi Agent 设置"
+        title="AI 设置"
         open={settingsOpen}
         onOk={() => {
           handleProviderConfigChange({
             ...providerConfig,
+            baseUrl: settingsBaseUrl,
             model: settingsModel.trim() || getDefaultAgentProviderModel(providerConfig.kind),
+            apiKey: settingsApiKey,
           });
           setSettingsOpen(false);
         }}
         onCancel={() => {
+          setSettingsBaseUrl(providerConfig.baseUrl);
           setSettingsModel(providerConfig.model);
+          setSettingsApiKey(providerConfig.apiKey);
           setSettingsOpen(false);
+        }}
+        afterOpenChange={(open) => {
+          if (!open) return;
+          setSettingsBaseUrl(providerConfig.baseUrl);
+          setSettingsModel(providerConfig.model);
+          setSettingsApiKey(providerConfig.apiKey);
         }}
         okText="保存"
         cancelText="取消"
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 8 }}>
-          <span className="provider-label" style={{ margin: 0 }}>
-            Pi Agent
-          </span>
+          <label className="provider-label" style={{ margin: 0 }} htmlFor="agent-base-url">
+            Base URL
+          </label>
           <Input
+            id="agent-base-url"
+            aria-label="AI base URL"
+            placeholder={DEFAULT_AGENT_PROVIDER_CONFIG.baseUrl}
+            value={settingsBaseUrl}
+            onChange={(e) => setSettingsBaseUrl(e.target.value)}
+          />
+          <label className="provider-label" style={{ margin: 0 }} htmlFor="agent-model">
+            模型
+          </label>
+          <Input
+            id="agent-model"
             aria-label="AI model"
-            placeholder="claude-sonnet-4-5"
+            placeholder={DEFAULT_AGENT_PROVIDER_CONFIG.model}
             value={settingsModel}
             onChange={(e) => setSettingsModel(e.target.value)}
           />
+          <label className="provider-label" style={{ margin: 0 }} htmlFor="agent-api-key">
+            API Key
+          </label>
+          <Input.Password
+            id="agent-api-key"
+            aria-label="AI API key"
+            placeholder="sk-..."
+            value={settingsApiKey}
+            onChange={(e) => setSettingsApiKey(e.target.value)}
+          />
           <span style={{ color: 'var(--color-text-soft)', fontSize: 12, lineHeight: 1.5 }}>
-            使用 Pi Agent SDK 管理凭据和模型，支持 Anthropic / OpenAI / DeepSeek / GitHub Copilot 等
+            浏览器直接调用 OpenAI 兼容接口（OpenAI / DeepSeek 等），API Key
+            只保存在本机浏览器存储中，不会上传到其他服务。
           </span>
         </div>
       </Modal>

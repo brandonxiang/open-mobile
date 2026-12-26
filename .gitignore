@@ -6,4 +6,4 @@ dist
 .env
 coverage
 build
-dist-electron
+.vitest/

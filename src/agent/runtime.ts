@@ -27,11 +27,15 @@ export interface AgentProviderContext {
   userMessage: string;
   signal: AbortSignal;
   observation?: AgentObservation;
+  /** Runs a phone tool call in the page. Used by providers that own the tool loop. */
+  executeTool: (toolCall: PhoneToolCall) => Promise<AgentToolResult>;
+  /** Captures a fresh observation between tool calls. */
+  getObservation?: () => Promise<AgentObservation | undefined> | AgentObservation | undefined;
 }
 
 export interface AgentProvider {
   run: (context: AgentProviderContext) => AsyncIterable<AgentProviderEvent>;
-  /** Whether this provider handles tool execution internally (e.g., Pi AgentSession).
+  /** Whether this provider runs the whole tool loop itself (e.g., the browser AI provider).
    *  When false (default), the runtime calls executeTool for each tool-call event. */
   handlesToolExecution?: boolean;
 }
@@ -101,6 +105,8 @@ async function* streamAgentRun(
       userMessage,
       signal,
       observation: initialObservation,
+      executeTool,
+      getObservation,
     })) {
       if (signal.aborted) {
         yield { type: 'status', status: 'cancelled' };
@@ -112,7 +118,7 @@ async function* streamAgentRun(
         continue;
       }
 
-      // tool-result: passed through from provider (Pi AgentSession)
+      // tool-result: emitted by providers that run the tool loop themselves
       if (event.type === 'tool-result') {
         const trMessageId = `${runId}-${toolMessageIndex}`;
         toolMessageIndex += 1;

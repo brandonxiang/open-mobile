@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import config from '../vite.config';
 
 describe('vite config', () => {
-  it('uses relative asset paths for the Electron production shell', () => {
+  it('uses relative asset paths for the production build', () => {
     expect((config as { base?: string }).base).toBe('./');
   });
 
