@@ -1,13 +1,16 @@
-import type { AgentProvider, AgentProviderEvent } from '../runtime';
+import type { AgentProvider, AgentProviderContext, AgentProviderEvent } from '../runtime';
 
 export type MockAgentStep = AgentProviderEvent;
 
-export function createMockAgentProvider(steps: MockAgentStep[]): AgentProvider {
+export function createMockAgentProvider(
+  steps: MockAgentStep[],
+  onContext?: (context: AgentProviderContext) => void,
+): AgentProvider {
   return {
-    async *run({ signal }) {
+    async *run(context) {
+      onContext?.(context);
       for (const step of steps) {
-        if (signal.aborted) return;
-
+        if (context.signal.aborted) return;
         yield step;
       }
     },

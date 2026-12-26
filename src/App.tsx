@@ -16,8 +16,8 @@ import { Conversations } from '@ant-design/x';
 import type { ConversationItemType } from '@ant-design/x';
 import { XProvider } from '@ant-design/x';
 import { ConfigProvider, Input, Modal, Select, Tooltip } from 'antd';
-import type { AgentMessage } from '@/agent/types';
-import { captureAgentObservation } from '@/agent/observations';
+import { APPROVAL_MODE_LABELS, APPROVAL_MODES } from '@/agent/types';
+import type { AgentChatMessage, ApprovalMode } from '@/agent/types';
 import {
   DEFAULT_AGENT_PROVIDER_CONFIG,
   getDefaultAgentProviderModel,
@@ -26,8 +26,10 @@ import {
   saveAgentProviderConfig,
 } from '@/agent/providers/config';
 import type { AgentProviderConfig } from '@/agent/providers/config';
-import { createPiAgentProvider } from '@/agent/providers/pi';
+import { createPiAgentProvider, fetchConversationHistory } from '@/agent/providers/pi';
+import { loadConversationStore, saveConversationStore } from '@/agent/conversations';
 import { AgentConversation } from '@/components/AgentConversation';
+import { AssistantTurn } from '@/components/AgentConversation/AssistantTurn';
 import type { PromptTemplate, ReviewMessage } from '@/components/AgentConversation';
 import { PhoneStage, phaseCopy } from '@/components/PhoneStage';
 import { useAgentRun } from '@/hooks/useAgentRun';
@@ -42,8 +44,9 @@ import type {
   AndroidCastSession,
   AndroidCastVideoSize,
 } from '@/services/androidCast';
-import { executePhoneToolCall } from '@/services/phoneControl';
-import './App.scss';
+import { listDevices } from '@/services/deviceApi';
+import type { DeviceListEntry } from '@/services/deviceApi';
+import './styles/App.scss';
 
 // ---- 常量 ----
 
@@ -52,7 +55,7 @@ const initialMessages: ReviewMessage[] = [
     key: 'intro',
     role: 'ai',
     content:
-      '先连接一台开启 USB 调试的 Android 手机。右侧会把真实屏幕投到浏览器 canvas，我会持续检查视觉状态、控件可点击性和控制台异常。',
+      '先连接一台开启 USB 调试的 Android 手机。右侧会把真实屏幕投到浏览器 canvas；我用 adb 操作手机时会先思考、过程中只显示折叠的操作块，最后只把答复留在对话里。',
   },
 ];
 
@@ -63,8 +66,6 @@ const ASSISTANT_WIDTH_STEP = 24;
 const MIN_TARGET_WIDTH_RATIO = 0.3;
 const RESIZER_WIDTH = 8;
 const SHELL_COLUMN_GAP = 12;
-
-const TYPING_ANIMATION = { effect: 'typing' as const, step: 3, interval: 20 };
 
 // ---- 会话类型 ----
 
@@ -87,6 +88,19 @@ function createConversation(label?: string): ConversationData {
     history: [],
     createdAt: Date.now(),
   };
+}
+
+function createInitialConversations(): { conversations: ConversationData[]; activeKey: string } {
+  const stored = loadConversationStore();
+  if (stored && stored.items.length > 0) {
+    const conversations = stored.items.map((item) => ({ ...item, history: [] }));
+    const activeKey = conversations.some((c) => c.key === stored.activeKey)
+      ? (stored.activeKey as string)
+      : conversations[0]!.key;
+    return { conversations, activeKey };
+  }
+  const conv = createConversation();
+  return { conversations: [conv], activeKey: conv.key };
 }
 
 // ---- 工具函数 ----
@@ -129,37 +143,20 @@ function getAssistantMaxWidth(shell: HTMLElement | null) {
   return Math.max(MIN_ASSISTANT_WIDTH, paneWidth * (1 - MIN_TARGET_WIDTH_RATIO));
 }
 
-function formatAgentMessage(message: AgentMessage): ReviewMessage {
-  if (message.kind === 'tool-call') {
-    const actionLabel = message.toolCall.name === 'listApps' ? 'ADB 操作' : '手机操作';
+function formatAgentMessage(message: AgentChatMessage): ReviewMessage {
+  if (message.role === 'user') {
     return {
       key: message.id,
-      role: 'ai',
-      content: `计划执行${actionLabel}：${message.toolCall.name}`,
+      role: 'user',
+      content: message.content,
     };
   }
 
-  if (message.kind === 'tool-result') {
-    return {
-      key: message.id,
-      role: 'ai',
-      content: message.result.error
-        ? `${message.result.summary}：${message.result.error}`
-        : message.result.summary,
-    };
-  }
-
-  const base: ReviewMessage = {
+  return {
     key: message.id,
-    role: message.role === 'user' ? 'user' : 'ai',
-    content: message.content,
+    role: 'ai',
+    content: <AssistantTurn message={message} />,
   };
-
-  if (message.role === 'assistant' && message.kind === 'text') {
-    return { ...base, typing: TYPING_ANIMATION };
-  }
-
-  return base;
 }
 
 function resetAgentConversation(conversationId: string) {
@@ -178,6 +175,8 @@ function App() {
   const [phaseDetail, setPhaseDetail] = useState('准备连接 Android 设备');
   const [session, setSession] = useState<AndroidCastSession>();
   const [deviceInfo, setDeviceInfo] = useState<AndroidCastDeviceInfo>();
+  const [devices, setDevices] = useState<DeviceListEntry[]>([]);
+  const [selectedDeviceSerial, setSelectedDeviceSerial] = useState<string>();
   const [videoSize, setVideoSize] = useState<AndroidCastVideoSize>();
   const [serverLogs, setServerLogs] = useState<string[]>([]);
   const [castError, setCastError] = useState('');
@@ -192,12 +191,16 @@ function App() {
   );
 
   // ---- 多会话状态 ----
-  const [conversations, setConversations] = useState<ConversationData[]>([createConversation()]);
-  const [activeKey, setActiveKey] = useState(conversations[0].key);
+  const [initialConversations] = useState(createInitialConversations);
+  const [conversations, setConversations] = useState<ConversationData[]>(
+    initialConversations.conversations,
+  );
+  const [activeKey, setActiveKey] = useState(initialConversations.activeKey);
   const [renameTarget, setRenameTarget] = useState<ConversationData | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsModel, setSettingsModel] = useState(providerConfig.model);
+  const [settingsApproval, setSettingsApproval] = useState<ApprovalMode>(providerConfig.approval);
   const [agentPrompts, setAgentPrompts] = useState<PromptTemplate[]>([]);
   const [availableModels, setAvailableModels] = useState<ModelOption[]>([]);
   const activeConv = useMemo(
@@ -209,36 +212,17 @@ function App() {
   const shellRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sessionRef = useRef<AndroidCastSession | null>(null);
+  const historyLoadedRef = useRef<Set<string>>(new Set());
   const support = useMemo(() => getAndroidCastSupport(), []);
 
   const agentProvider = useMemo(() => createPiAgentProvider(providerConfig), [providerConfig]);
-  const executeAgentTool = useCallback(
-    (toolCall: Parameters<typeof executePhoneToolCall>[0]) =>
-      executePhoneToolCall(toolCall, {
-        castSession: sessionRef.current ?? undefined,
-        target: canvasRef.current ?? undefined,
-      }),
-    [],
-  );
-  const getAgentObservation = useCallback(
-    () =>
-      captureAgentObservation({
-        connected: Boolean(sessionRef.current),
-        canvas: canvasRef.current,
-        deviceInfo,
-        videoSize,
-        recentLogs: serverLogs,
-      }),
-    [deviceInfo, serverLogs, videoSize],
-  );
   const agentRun = useAgentRun({
     provider: agentProvider,
     conversationId: activeKey,
-    executeTool: executeAgentTool,
-    getObservation: getAgentObservation,
+    deviceSerial: session?.device.serial,
   });
 
-  // 同步 agentRun 产出到当前会话
+  // 同步 agentRun 产出到当前会话（按 key 覆盖，支持流式更新）
   useEffect(() => {
     if (agentRun.messages.length === 0) return;
 
@@ -247,12 +231,18 @@ function App() {
         if (c.key !== activeKey) return c;
 
         const runMessages = agentRun.messages.map(formatAgentMessage);
-        // 去重：已有相同 key 的消息不重复添加
-        const existingKeys = new Set(c.history.map((m) => m.key));
-        const newMessages = runMessages.filter((m) => !existingKeys.has(m.key));
-        if (newMessages.length === 0) return c;
+        const byKey = new Map(c.history.map((m) => [m.key, m]));
+        const order = c.history.map((m) => m.key);
+        let changed = false;
+        for (const message of runMessages) {
+          if (!byKey.has(message.key)) order.push(message.key);
+          byKey.set(message.key, message);
+          changed = true;
+        }
+        if (!changed) return c;
 
-        return { ...c, history: [...c.history, ...newMessages] };
+        const history = order.map((key) => byKey.get(key)).filter(Boolean) as ReviewMessage[];
+        return { ...c, history };
       }),
     );
   }, [agentRun.messages, activeKey]);
@@ -262,6 +252,33 @@ function App() {
     return [...initialMessages, ...(activeConv?.history ?? [])];
   }, [activeConv?.history]);
 
+  // 会话列表持久化（只存元信息，历史从服务端 pi session 恢复）
+  useEffect(() => {
+    saveConversationStore({
+      activeKey,
+      items: conversations.map(({ key, label, createdAt }) => ({ key, label, createdAt })),
+    });
+  }, [conversations, activeKey]);
+
+  // 切换/首次加载会话时从服务端恢复历史
+  const loadConversationHistory = useCallback(async (key: string) => {
+    if (historyLoadedRef.current.has(key)) return;
+    historyLoadedRef.current.add(key);
+    const history = await fetchConversationHistory(key);
+    if (history.length === 0) return;
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.key === key && c.history.length === 0
+          ? { ...c, history: history.map(formatAgentMessage) }
+          : c,
+      ),
+    );
+  }, []);
+
+  useEffect(() => {
+    void loadConversationHistory(activeKey);
+  }, [activeKey, loadConversationHistory]);
+
   // auto-scroll: max 4 server logs
   const MAX_SERVER_LOGS = 4;
 
@@ -270,6 +287,7 @@ function App() {
   const handleNewConversation = useCallback(() => {
     agentRun.reset();
     const conv = createConversation();
+    historyLoadedRef.current.add(conv.key);
     setConversations((prev) => [...prev, conv]);
     setActiveKey(conv.key);
   }, [agentRun]);
@@ -303,12 +321,15 @@ function App() {
   const handleDeleteConversation = useCallback(
     (conv: ConversationData) => {
       void resetAgentConversation(conv.key);
+      historyLoadedRef.current.delete(conv.key);
 
       setConversations((prev) => {
         const next = prev.filter((c) => c.key !== conv.key);
         if (next.length === 0) {
           // 至少要有一个会话
-          return [createConversation()];
+          const fresh = createConversation();
+          historyLoadedRef.current.add(fresh.key);
+          return [fresh];
         }
         return next;
       });
@@ -316,7 +337,7 @@ function App() {
       if (activeKey === conv.key) {
         agentRun.reset();
         setConversations((prev) => {
-          setActiveKey(prev[0].key);
+          setActiveKey(prev[0]!.key);
           return prev;
         });
       }
@@ -482,6 +503,30 @@ function App() {
     setPhaseDetail(detail ?? phaseCopy[nextPhase]);
   };
 
+  const refreshDevices = useCallback(async () => {
+    try {
+      const next = await listDevices();
+      setDevices(next);
+      setSelectedDeviceSerial((current) => {
+        if (
+          current &&
+          next.some((device) => device.serial === current && device.state === 'device')
+        ) {
+          return current;
+        }
+        return next.find((device) => device.state === 'device')?.serial;
+      });
+      return next;
+    } catch {
+      setDevices([]);
+      return [];
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshDevices();
+  }, [refreshDevices]);
+
   const handleCastToggle = async () => {
     if (sessionRef.current) {
       const activeSession = sessionRef.current;
@@ -491,6 +536,7 @@ function App() {
       setVideoSize(undefined);
       updatePhase('idle', '已断开 Android 投屏');
       await activeSession.close();
+      void refreshDevices();
       return;
     }
 
@@ -502,8 +548,10 @@ function App() {
     setServerLogs([]);
 
     try {
+      await refreshDevices();
       const nextSession = await startAndroidCast({
         canvas,
+        deviceSerial: selectedDeviceSerial,
         onPhaseChange: updatePhase,
         onVideoSizeChange: setVideoSize,
         onServerLog: (line) => {
@@ -515,6 +563,8 @@ function App() {
       setSession(nextSession);
       setDeviceInfo(nextSession.device);
       setVideoSize(nextSession.videoSize);
+      setSelectedDeviceSerial(nextSession.device.serial);
+      void refreshDevices();
     } catch (error) {
       const message = formatAndroidCastError(error);
       setCastError(message);
@@ -603,11 +653,6 @@ function App() {
   }, [availableModels, providerConfig.model]);
 
   const checks = [
-    {
-      label: 'WebUSB',
-      value: support.webUsb ? 'ready' : 'missing',
-      ok: support.webUsb,
-    },
     {
       label: 'ADB',
       value: session ? 'authorized' : phaseCopy[phase],
@@ -740,6 +785,8 @@ function App() {
             onCancel={agentRun.cancel}
             onNewConversation={handleNewConversation}
             onSubmit={handleSubmitMessage}
+            onRespondApproval={agentRun.respondApproval}
+            pendingApproval={agentRun.pendingApproval}
             prompts={agentPrompts}
             runStatus={agentRun.status}
           />
@@ -770,12 +817,15 @@ function App() {
               checks={checks}
               connectedLabel={connectedLabel}
               deviceInfo={deviceInfo}
+              devices={devices}
               isConnecting={isConnecting}
               onCastToggle={handleCastToggle}
               onClearCastError={() => setCastError('')}
               onPointer={handlePointer}
+              onSelectDevice={setSelectedDeviceSerial}
               phase={phase}
               phaseDetail={phaseDetail}
+              selectedDeviceSerial={selectedDeviceSerial}
               serverLogs={serverLogs}
               session={session}
               support={support}
@@ -814,16 +864,19 @@ function App() {
           handleProviderConfigChange({
             ...providerConfig,
             model: settingsModel.trim() || getDefaultAgentProviderModel(providerConfig.kind),
+            approval: settingsApproval,
           });
           setSettingsOpen(false);
         }}
         onCancel={() => {
           setSettingsModel(providerConfig.model);
+          setSettingsApproval(providerConfig.approval);
           setSettingsOpen(false);
         }}
         afterOpenChange={(open) => {
           if (!open) return;
           setSettingsModel(providerConfig.model);
+          setSettingsApproval(providerConfig.approval);
         }}
         okText="保存"
         cancelText="取消"
@@ -845,6 +898,22 @@ function App() {
           />
           <span style={{ color: 'var(--color-text-soft)', fontSize: 12, lineHeight: 1.5 }}>
             模型列表来自本机 pi 的可用模型（凭据在 ~/.pi 或环境变量里配置）。格式为 provider/model。
+          </span>
+          <label className="provider-label" style={{ margin: 0 }} htmlFor="agent-approval">
+            操作确认
+          </label>
+          <Select
+            id="agent-approval"
+            aria-label="Approval mode"
+            value={settingsApproval}
+            options={APPROVAL_MODES.map((mode) => ({
+              value: mode,
+              label: APPROVAL_MODE_LABELS[mode],
+            }))}
+            onChange={(value: ApprovalMode) => setSettingsApproval(value)}
+          />
+          <span style={{ color: 'var(--color-text-soft)', fontSize: 12, lineHeight: 1.5 }}>
+            只读操作（读取控件树、截屏、发起查询）不会询问；只自动执行的模式请谨慎开启。
           </span>
         </div>
       </Modal>

@@ -208,6 +208,16 @@
   font-style: normal;
 }
 
+.bar-device-select {
+  min-width: 0;
+  max-width: 220px;
+}
+
+.bar-device-select .ant-select-selector {
+  padding: 0 6px !important;
+  font-size: 12px;
+}
+
 .bar-checks {
   flex: 0 0 auto;
   display: flex;
@@ -383,6 +393,116 @@
 
 .conversation-list .ant-bubble-end .ant-bubble-content {
   background: #fff0d7;
+}
+
+.assistant-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.process-collapse.ant-collapse {
+  background: rgba(24, 180, 125, 0.06);
+  border: 1px solid rgba(24, 180, 125, 0.18);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.process-collapse .ant-collapse-header {
+  padding: 4px 10px !important;
+  align-items: center !important;
+}
+
+.process-collapse .ant-collapse-content-box {
+  padding: 0 10px 8px !important;
+}
+
+.process-summary {
+  color: rgba(24, 32, 29, 0.6);
+  font-size: 12px;
+}
+
+.process-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.process-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.process-label {
+  color: rgba(24, 32, 29, 0.45);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.process-thinking {
+  color: rgba(24, 32, 29, 0.62);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  max-height: 160px;
+  overflow: auto;
+}
+
+.process-tool {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: rgba(24, 32, 29, 0.7);
+}
+
+.process-tool-icon {
+  font-size: 11px;
+  flex: 0 0 auto;
+}
+
+.process-tool.is-done .process-tool-icon {
+  color: #18b47d;
+}
+
+.process-tool.is-failed .process-tool-icon {
+  color: #d1483a;
+}
+
+.process-tool-name {
+  color: rgba(24, 32, 29, 0.85);
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+
+.process-tool-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.assistant-answer {
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+
+.assistant-answer.is-pending {
+  color: rgba(24, 32, 29, 0.4);
+}
+
+.approval-card {
+  margin-top: 8px;
+}
+
+.approval-detail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .agent-avatar,

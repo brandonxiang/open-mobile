@@ -1,65 +1,97 @@
 import { randomUUID } from 'node:crypto';
 import {
   DefaultResourceLoader,
-  SessionManager,
   SettingsManager,
   createAgentSession,
   getAgentDir,
 } from '@earendil-works/pi-coding-agent';
 import type { AgentSession } from '@earendil-works/pi-coding-agent';
-import { createPhoneTools, type BrowserToolRequest, type BrowserToolResult } from './phone-tools';
+import { createAdbClient, type AdbClient } from './adb';
+import { deleteConversationSession, openConversationSession } from './agent-history';
+import { collectDeviceContext, formatDeviceContext, resolveDeviceSerial } from './device-context';
+import {
+  createPhoneTools,
+  type PhoneToolContext,
+  type PhoneTools,
+  type ToolRisk,
+} from './phone-tools';
 import { getPiRuntime, resolvePiModel, resolveProjectRoot } from './pi-runtime';
 
-export interface AgentObservationPayload {
-  connected: boolean;
-  deviceLabel?: string;
-  videoSize?: { width: number; height: number };
-  screenshotDataUrl?: string;
-  recentLogs: string[];
-  capturedAt: string;
+export type ApprovalMode = 'always-ask' | 'auto-safe' | 'full-approve';
+
+export const APPROVAL_MODES: ApprovalMode[] = ['always-ask', 'auto-safe', 'full-approve'];
+
+export function normalizeApprovalMode(value: unknown): ApprovalMode {
+  return value === 'always-ask' || value === 'full-approve' ? value : 'auto-safe';
+}
+
+export function needsApproval(mode: ApprovalMode, risk: ToolRisk): boolean {
+  if (mode === 'full-approve') return false;
+  if (mode === 'always-ask') return risk !== 'read';
+  return risk === 'high';
 }
 
 export interface AgentRunRequest {
   conversationId: string;
   userMessage: string;
-  observation?: AgentObservationPayload;
+  deviceSerial?: string;
   config: {
     model: string;
+    approval?: ApprovalMode;
   };
 }
 
 export type AgentRunEvent =
   | { type: 'run-start'; runId: string }
-  | { type: 'text'; content: string }
+  | { type: 'thinking-delta'; content: string }
+  | { type: 'text-delta'; content: string }
   | {
-      type: 'tool-call';
+      type: 'tool-start';
       toolCall: { id: string; name: string; arguments: Record<string, unknown> };
+    }
+  | { type: 'tool-end'; toolCallId: string; ok: boolean; summary: string; error?: string }
+  | {
+      type: 'approval-request';
+      requestId: string;
+      toolCallId: string;
+      tool: { name: string; arguments: Record<string, unknown> };
+      risk: ToolRisk;
+      summary: string;
     }
   | { type: 'done' }
   | { type: 'error'; error: string };
 
-const TOOL_RESULT_TIMEOUT_MS = 120_000;
+const APPROVAL_TIMEOUT_MS = 10 * 60_000;
 
-const SYSTEM_PROMPT = [
-  '你是 OpenMobile 的 Android 手机操作助手，通过工具调用操作一台通过 USB 连接到浏览器的真机。',
-  '规则：',
-  '1. 屏幕坐标都是 0-1 的归一化坐标，(0,0) 在左上角。',
-  '2. 每步操作后根据工具返回结果和新的屏幕状态确认界面，再决定下一步。',
-  '3. 只使用提供给你的手机工具，不要读写文件，也不要执行 shell 命令。',
-  '4. 不要执行危险或不可逆的操作（清除数据、卸载应用、支付等）。',
-  '5. 完成后用与用户相同的语言简短总结做了什么。',
+export const SYSTEM_PROMPT = [
+  '你是 OpenMobile 的 Android 手机操作助手，通过 adb 工具操作一台真机。用户只看到你的最终答复，看不到你的思考过程和工具调用细节。',
+  '',
+  '工作方式：',
+  '- 动手前先观察当前界面：文字界面用 ui 读取控件树，游戏、Canvas、图片类界面用 screenshot 看图。',
+  '- 先在思考里简要规划步骤，再逐步操作；每一步操作后用新的观察确认结果，不符合预期就重新规划。',
+  '- 优先在 ui 结果里找目标节点，用 tap 的 node 参数按序号点击；只有控件树里没有合适节点时才用像素坐标。',
+  '- 设备状态（分辨率、前台应用）会随每条用户消息给出；坐标使用设备原生像素。',
+  '- 同一操作连续失败两次就停下来说明原因，不要盲试。',
+  '',
+  '安全边界：',
+  '- 不要执行危险或不可逆的操作（清除数据、卸载应用、支付、删除文件、给他人发消息），除非用户明确要求。',
+  '- 工具被用户拒绝时，换一种更安全的方式或向用户说明，不要反复重试同一操作。',
+  '',
+  '输出：',
+  '- 最后用与用户相同的语言给一段简短结论（做了什么、结果如何），不要在答复里罗列工具调用细节。',
 ].join('\n');
 
-interface PendingToolCall {
-  resolve: (result: BrowserToolResult) => void;
-  reject: (error: Error) => void;
+interface PendingApproval {
+  resolve: (approved: boolean) => void;
   timer: NodeJS.Timeout;
 }
 
 class AgentRun {
   readonly id = `run-${randomUUID()}`;
-  private pending = new Map<string, PendingToolCall>();
+  private pendingApprovals = new Map<string, PendingApproval>();
   private closed = false;
+  serial?: string;
+  approvalMode: ApprovalMode = 'auto-safe';
 
   constructor(
     private readonly write: (event: AgentRunEvent) => void,
@@ -71,46 +103,45 @@ class AgentRun {
     this.write(event);
   }
 
-  requestToolResult(request: BrowserToolRequest, signal?: AbortSignal): Promise<BrowserToolResult> {
+  requestApproval(request: {
+    toolCallId: string;
+    name: string;
+    arguments: Record<string, unknown>;
+    risk: ToolRisk;
+    summary: string;
+  }): Promise<boolean> {
     if (this.closed) {
-      return Promise.resolve({ ok: false, summary: 'Agent run is no longer active' });
+      return Promise.resolve(false);
     }
-
-    return new Promise<BrowserToolResult>((resolve, reject) => {
+    const requestId = `approval-${randomUUID()}`;
+    this.emit({
+      type: 'approval-request',
+      requestId,
+      toolCallId: request.toolCallId,
+      tool: { name: request.name, arguments: request.arguments },
+      risk: request.risk,
+      summary: request.summary,
+    });
+    return new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => {
-        this.pending.delete(request.toolCallId);
-        reject(new Error(`Tool call ${request.name} timed out waiting for the browser`));
-      }, TOOL_RESULT_TIMEOUT_MS);
-
-      const onAbort = () => {
-        this.pending.delete(request.toolCallId);
-        clearTimeout(timer);
-        reject(new Error('Tool call aborted'));
-      };
-      signal?.addEventListener('abort', onAbort, { once: true });
-
-      this.pending.set(request.toolCallId, {
-        resolve: (result) => {
+        this.pendingApprovals.delete(requestId);
+        resolve(false);
+      }, APPROVAL_TIMEOUT_MS);
+      this.pendingApprovals.set(requestId, {
+        resolve: (approved) => {
           clearTimeout(timer);
-          signal?.removeEventListener('abort', onAbort);
-          resolve(result);
-        },
-        reject: (error) => {
-          clearTimeout(timer);
-          signal?.removeEventListener('abort', onAbort);
-          reject(error);
+          resolve(approved);
         },
         timer,
       });
     });
   }
 
-  deliverToolResult(toolCallId: string, result: BrowserToolResult) {
-    const pending = this.pending.get(toolCallId);
+  deliverApproval(requestId: string, approved: boolean) {
+    const pending = this.pendingApprovals.get(requestId);
     if (!pending) return false;
-
-    this.pending.delete(toolCallId);
-    pending.resolve(result);
+    this.pendingApprovals.delete(requestId);
+    pending.resolve(approved);
     return true;
   }
 
@@ -118,9 +149,10 @@ class AgentRun {
     if (this.closed) return;
     this.closed = true;
 
-    for (const [id, pending] of this.pending) {
-      this.pending.delete(id);
-      pending.reject(new Error('Agent run closed'));
+    for (const [requestId, pending] of this.pendingApprovals) {
+      this.pendingApprovals.delete(requestId);
+      clearTimeout(pending.timer);
+      pending.resolve(false);
     }
 
     if (error) {
@@ -139,6 +171,12 @@ interface ConversationSession {
 }
 
 const sessions = new Map<string, ConversationSession>();
+let adbClient: AdbClient | undefined;
+
+function getAdbClient() {
+  adbClient ??= createAdbClient();
+  return adbClient;
+}
 
 function modelKeyFor(model: { provider: string; id: string }) {
   return `${model.provider}/${model.id}`;
@@ -160,23 +198,42 @@ export function cancelRun(conversationId: string) {
 
 export function resetConversation(conversationId: string) {
   const entry = sessions.get(conversationId);
-  if (!entry) return false;
-
-  entry.activeRun?.close();
-  entry.unsubscribe();
-  entry.session.dispose();
-  sessions.delete(conversationId);
-  return true;
+  if (entry) {
+    entry.activeRun?.close();
+    entry.unsubscribe();
+    entry.session.dispose();
+    sessions.delete(conversationId);
+  }
+  deleteConversationSession(conversationId);
+  return Boolean(entry);
 }
 
-export function deliverToolResult(runId: string, toolCallId: string, result: BrowserToolResult) {
-  for (const entry of sessions.values()) {
-    if (entry.activeRun?.id === runId) {
-      return entry.activeRun.deliverToolResult(toolCallId, result);
-    }
-  }
+export function deliverApproval(conversationId: string, requestId: string, approved: boolean) {
+  const run = sessions.get(conversationId)?.activeRun;
+  if (!run) return false;
+  return run.deliverApproval(requestId, approved);
+}
 
-  return false;
+function toolContextFor(conversationId: string): PhoneToolContext {
+  const run = sessions.get(conversationId)?.activeRun;
+  if (!run) {
+    throw new Error('当前没有进行中的任务。');
+  }
+  if (!run.serial) {
+    throw new Error('没有连接 Android 设备，请让用户先在右侧点击 Connect Android 连接手机。');
+  }
+  const serial = run.serial;
+  const approvalMode = run.approvalMode;
+  return {
+    adb: getAdbClient(),
+    serial,
+    async requestApproval(request) {
+      if (!needsApproval(approvalMode, request.risk)) {
+        return true;
+      }
+      return run.requestApproval(request);
+    },
+  };
 }
 
 async function getOrCreateSession(conversationId: string, request: AgentRunRequest) {
@@ -195,7 +252,11 @@ async function getOrCreateSession(conversationId: string, request: AgentRunReque
     return existing;
   }
   if (existing) {
-    resetConversation(conversationId);
+    // Model changed: drop the live session but keep the persisted history on disk.
+    existing.activeRun?.close();
+    existing.unsubscribe();
+    existing.session.dispose();
+    sessions.delete(conversationId);
   }
 
   const { authStorage, modelRegistry } = getPiRuntime();
@@ -211,13 +272,8 @@ async function getOrCreateSession(conversationId: string, request: AgentRunReque
   });
   await resourceLoader.reload();
 
-  const customTools = createPhoneTools(async (toolRequest, signal) => {
-    const run = sessions.get(conversationId)?.activeRun;
-    if (!run) {
-      return { ok: false, summary: 'No active agent run in the browser' };
-    }
-
-    return run.requestToolResult(toolRequest, signal);
+  const customTools: PhoneTools = createPhoneTools({
+    getContext: () => toolContextFor(conversationId),
   });
 
   const { session } = await createAgentSession({
@@ -226,8 +282,8 @@ async function getOrCreateSession(conversationId: string, request: AgentRunReque
     authStorage,
     modelRegistry,
     model,
-    thinkingLevel: 'off',
-    sessionManager: SessionManager.inMemory(),
+    thinkingLevel: 'medium',
+    sessionManager: openConversationSession(conversationId, cwd),
     settingsManager: SettingsManager.inMemory({
       compaction: { enabled: false },
       retry: { enabled: false },
@@ -243,41 +299,46 @@ async function getOrCreateSession(conversationId: string, request: AgentRunReque
     modelKey: key,
   };
 
-  let textBuffer = '';
-  const flushText = () => {
-    const content = textBuffer.trim();
-    textBuffer = '';
-    if (content) {
-      entry.activeRun?.emit({ type: 'text', content });
-    }
-  };
-
   entry.unsubscribe = session.subscribe((event) => {
     const run = entry.activeRun;
     if (!run) return;
 
     if (event.type === 'message_update') {
-      const assistantEvent = event.assistantMessageEvent as { type?: string; delta?: string };
+      const assistantEvent = event.assistantMessageEvent as {
+        type?: string;
+        delta?: string;
+      };
+      if (assistantEvent?.type === 'thinking_delta' && typeof assistantEvent.delta === 'string') {
+        run.emit({ type: 'thinking-delta', content: assistantEvent.delta });
+      }
       if (assistantEvent?.type === 'text_delta' && typeof assistantEvent.delta === 'string') {
-        textBuffer += assistantEvent.delta;
+        run.emit({ type: 'text-delta', content: assistantEvent.delta });
       }
       return;
     }
 
-    if (event.type === 'message_end' && event.message.role === 'assistant') {
-      flushText();
-      return;
-    }
-
     if (event.type === 'tool_execution_start') {
-      flushText();
       run.emit({
-        type: 'tool-call',
+        type: 'tool-start',
         toolCall: {
           id: event.toolCallId,
           name: event.toolName,
           arguments: (event.args ?? {}) as Record<string, unknown>,
         },
+      });
+      return;
+    }
+
+    if (event.type === 'tool_execution_end') {
+      const details = (event.result as { details?: { ok?: boolean; summary?: string } } | undefined)
+        ?.details;
+      const contentText = extractTextContent(event.result);
+      run.emit({
+        type: 'tool-end',
+        toolCallId: event.toolCallId,
+        ok: details?.ok ?? !event.isError,
+        summary: details?.summary ?? contentText ?? (event.isError ? '执行失败' : '完成'),
+        error: event.isError ? contentText : undefined,
       });
     }
   });
@@ -286,35 +347,17 @@ async function getOrCreateSession(conversationId: string, request: AgentRunReque
   return entry;
 }
 
-function buildPrompt(userMessage: string, observation?: AgentObservationPayload) {
-  if (!observation) {
-    return userMessage;
-  }
-
-  const lines = [
-    `用户请求：${userMessage}`,
-    '',
-    '当前设备状态：',
-    `- 已连接：${observation.connected ? '是' : '否'}`,
-    `- 设备：${observation.deviceLabel ?? '未知'}`,
-    `- 画面尺寸：${observation.videoSize ? `${observation.videoSize.width}x${observation.videoSize.height}` : '未知'}`,
-  ];
-  if (observation.recentLogs?.length) {
-    lines.push(`- 最近日志：${observation.recentLogs.join(' | ')}`);
-  }
-  if (observation.screenshotDataUrl) {
-    lines.push('- 附带当前屏幕截图，请结合截图判断界面。');
-  }
-
-  return lines.join('\n');
-}
-
-function buildImages(observation?: AgentObservationPayload) {
-  if (!observation?.screenshotDataUrl) return undefined;
-  const match = /^data:(image\/[\w.+-]+);base64,(.+)$/s.exec(observation.screenshotDataUrl);
-  if (!match) return undefined;
-
-  return [{ type: 'image' as const, data: match[2], mimeType: match[1] }];
+function extractTextContent(result: unknown): string | undefined {
+  const content = (result as { content?: Array<{ type?: string; text?: string }> } | undefined)
+    ?.content;
+  if (!Array.isArray(content)) return undefined;
+  const text = content
+    .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+    .map((part) => part.text)
+    .join('\n')
+    .trim();
+  if (!text) return undefined;
+  return text.length > 300 ? `${text.slice(0, 300)}…` : text;
 }
 
 export async function startAgentRun(
@@ -326,16 +369,19 @@ export async function startAgentRun(
   write({ type: 'run-start', runId: run.id });
 
   try {
+    const adb = getAdbClient();
+    run.serial = await resolveDeviceSerial(adb, request.deviceSerial);
+    run.approvalMode = normalizeApprovalMode(request.config.approval);
+
     const entry = await getOrCreateSession(request.conversationId, request);
     if (entry.activeRun) {
       entry.activeRun.close();
     }
     entry.activeRun = run;
 
-    const prompt = buildPrompt(request.userMessage, request.observation);
-    const images = buildImages(request.observation);
-
-    await entry.session.prompt(prompt, images ? { images } : undefined);
+    const deviceContext = await collectDeviceContext(adb, run.serial);
+    const prompt = `${formatDeviceContext(deviceContext)}\n\n用户请求：${request.userMessage}`;
+    await entry.session.prompt(prompt);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     run.close(message);

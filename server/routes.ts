@@ -1,13 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   cancelRun,
-  deliverToolResult,
+  deliverApproval,
   resetConversation,
   startAgentRun,
   type AgentRunRequest,
   type AgentRunEvent,
 } from './agent-runs';
-import type { BrowserToolResult } from './phone-tools';
+import { DEVICE_API_PREFIX, handleDeviceRequest } from './device-routes';
+import { readConversationHistory } from './agent-history';
 import { listAvailableModels, loadPromptTemplates, resolveProjectRoot } from './pi-runtime';
 
 const API_PREFIX = '/api/agent/';
@@ -22,6 +23,19 @@ type Next = (error?: unknown) => void;
 export function createAgentMiddleware() {
   return (req: IncomingMessage, res: ServerResponse, next: Next) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
+    if (url.pathname.startsWith(DEVICE_API_PREFIX)) {
+      handleDeviceRequest(url.pathname, req, res).catch((error) => {
+        if (res.headersSent) {
+          res.end();
+          return;
+        }
+        sendJson(res, 500, {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+      return;
+    }
     if (!url.pathname.startsWith(API_PREFIX)) {
       next();
       return;
@@ -55,19 +69,33 @@ async function handleRequest(pathname: string, req: IncomingMessage, res: Server
     return;
   }
 
+  if (req.method === 'GET' && pathname === 'history') {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const conversationId = url.searchParams.get('conversationId')?.trim();
+    if (!conversationId) {
+      sendJson(res, 400, { ok: false, error: '缺少 conversationId 参数' });
+      return;
+    }
+    sendJson(res, 200, {
+      ok: true,
+      messages: readConversationHistory(conversationId, resolveProjectRoot()),
+    });
+    return;
+  }
+
   if (req.method === 'POST' && pathname === 'run') {
     const body = await readJson<AgentRunRequest>(req);
     await streamRun(body, res);
     return;
   }
 
-  if (req.method === 'POST' && pathname === 'tool-result') {
+  if (req.method === 'POST' && pathname === 'approval') {
     const body = await readJson<{
-      runId: string;
-      toolCallId: string;
-      result: BrowserToolResult;
+      conversationId: string;
+      requestId: string;
+      approved: boolean;
     }>(req);
-    const delivered = deliverToolResult(body.runId, body.toolCallId, body.result);
+    const delivered = deliverApproval(body.conversationId, body.requestId, body.approved === true);
     sendJson(res, 200, { ok: delivered });
     return;
   }

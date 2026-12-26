@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { AdbScrcpyExitedError } from '@yume-chan/adb-scrcpy';
-import { AdbDaemonWebUsbDevice } from '@yume-chan/adb-daemon-webusb';
 import {
   formatAndroidCastError,
   formatPackageLine,
   getAndroidCastSupport,
   mapPointerToVideo,
+  pickDeviceToConnect,
 } from '../androidCast';
 
 describe('androidCast', () => {
@@ -34,17 +33,31 @@ describe('androidCast', () => {
   });
 
   it('formats useful startup errors', () => {
-    expect(formatAndroidCastError(new DOMException('cancelled', 'NotFoundError'))).toBe(
-      '没有选择 Android 设备。',
+    expect(formatAndroidCastError(new Error('adb 未安装'))).toBe('adb 未安装');
+    expect(formatAndroidCastError(new DOMException('cancelled', 'AbortError'))).toBe(
+      'Android 投屏已取消。',
     );
+  });
 
-    expect(formatAndroidCastError(new AdbScrcpyExitedError(['boom']))).toContain(
-      'scrcpy server 启动失败',
-    );
+  describe('pickDeviceToConnect', () => {
+    it('prefers the first authorized device', () => {
+      expect(
+        pickDeviceToConnect([
+          { serial: 'a', state: 'unauthorized', name: 'A' },
+          { serial: 'b', state: 'device', name: 'B' },
+        ]).serial,
+      ).toBe('b');
+    });
 
-    expect(formatAndroidCastError(new AdbDaemonWebUsbDevice.DeviceBusyError())).toContain(
-      'adb kill-server',
-    );
+    it('explains unauthorized devices', () => {
+      expect(() =>
+        pickDeviceToConnect([{ serial: 'a', state: 'unauthorized', name: 'A' }]),
+      ).toThrow(/USB 调试/);
+    });
+
+    it('explains missing devices', () => {
+      expect(() => pickDeviceToConnect([])).toThrow(/没有检测到 Android 设备/);
+    });
   });
 
   describe('formatPackageLine', () => {
@@ -71,7 +84,6 @@ describe('androidCast', () => {
         isSecureContext: expect.any(Boolean),
         supported: expect.any(Boolean),
         webCodecs: expect.any(Boolean),
-        webUsb: expect.any(Boolean),
       }),
     );
   });

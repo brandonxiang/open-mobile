@@ -1,5 +1,3 @@
-import type { PhoneToolCall } from './tools';
-
 export type AgentRunStatus =
   | 'idle'
   | 'thinking'
@@ -9,64 +7,57 @@ export type AgentRunStatus =
   | 'failed'
   | 'completed';
 
-export interface AgentObservation {
-  connected: boolean;
-  deviceLabel?: string;
-  videoSize?: {
-    width: number;
-    height: number;
-  };
-  screenshotDataUrl?: string;
-  recentLogs: string[];
-  capturedAt: string;
-}
+export type ApprovalMode = 'always-ask' | 'auto-safe' | 'full-approve';
 
-export interface AgentToolResult {
-  ok: boolean;
-  summary: string;
-  error?: string;
-  observation?: AgentObservation;
-}
+export const APPROVAL_MODES: ApprovalMode[] = ['always-ask', 'auto-safe', 'full-approve'];
 
-export interface AgentApprovalRequest {
-  id: string;
-  toolCall: PhoneToolCall;
-  reason: string;
-  requestedAt: string;
-}
-
-export type AgentTextMessage = {
-  id: string;
-  role: 'user' | 'assistant';
-  kind: 'text';
-  content: string;
+export const APPROVAL_MODE_LABELS: Record<ApprovalMode, string> = {
+  'always-ask': '每次都确认（只读操作除外）',
+  'auto-safe': '仅高风险操作确认（默认）',
+  'full-approve': '全部自动执行',
 };
 
-export type AgentToolCallMessage = {
+export type ToolRisk = 'read' | 'interactive' | 'high';
+
+export interface AgentToolCallInfo {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+export type AgentToolStatus = 'running' | 'done' | 'failed';
+
+export interface AgentToolStep {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+  status: AgentToolStatus;
+  summary?: string;
+  error?: string;
+}
+
+export interface AgentUserMessage {
+  id: string;
+  role: 'user';
+  kind: 'user';
+  content: string;
+}
+
+export interface AgentAssistantTurn {
   id: string;
   role: 'assistant';
-  kind: 'tool-call';
-  toolCall: PhoneToolCall;
-};
+  kind: 'assistant';
+  thinking: string;
+  text: string;
+  tools: AgentToolStep[];
+}
 
-export type AgentToolResultMessage = {
-  id: string;
-  role: 'tool';
-  kind: 'tool-result';
+export type AgentChatMessage = AgentUserMessage | AgentAssistantTurn;
+
+export interface AgentApprovalRequest {
+  requestId: string;
   toolCallId: string;
-  result: AgentToolResult;
-};
-
-export type AgentStatusMessage = {
-  id: string;
-  role: 'system';
-  kind: 'status';
-  status: AgentRunStatus;
-  content: string;
-};
-
-export type AgentMessage =
-  | AgentTextMessage
-  | AgentToolCallMessage
-  | AgentToolResultMessage
-  | AgentStatusMessage;
+  tool: { name: string; arguments: Record<string, unknown> };
+  risk: ToolRisk;
+  summary: string;
+}

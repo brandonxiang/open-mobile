@@ -68,4 +68,35 @@ describe('components/AgentConversation', () => {
     fireEvent.click(screen.getByRole('button', { name: '停止' }));
     expect(handleCancel).toHaveBeenCalledOnce();
   });
+
+  it('renders an approval card and reports the decision', () => {
+    const handleRespond = vi.fn();
+
+    render(
+      <AgentConversation
+        {...baseProps}
+        messages={[]}
+        inputValue=""
+        onInputChange={vi.fn()}
+        onRespondApproval={handleRespond}
+        pendingApproval={{
+          requestId: 'approval-1',
+          toolCallId: 'call-1',
+          tool: { name: 'adbShell', arguments: { command: 'pm uninstall com.foo' } },
+          risk: 'high',
+          summary: '执行 adb shell：pm uninstall com.foo',
+        }}
+        runStatus="waiting-for-approval"
+      />,
+    );
+
+    expect(
+      screen.getByText('需要你确认：执行 adb shell：pm uninstall com.foo'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '允许执行' }));
+    expect(handleRespond).toHaveBeenCalledWith(true);
+
+    fireEvent.click(screen.getByRole('button', { name: /拒\s*绝/ }));
+    expect(handleRespond).toHaveBeenCalledWith(false);
+  });
 });

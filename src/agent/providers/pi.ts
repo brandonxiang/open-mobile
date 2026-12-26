@@ -1,36 +1,44 @@
-import { validatePhoneToolCall } from '../tools';
-import type { PhoneToolCall } from '../tools';
+import type { AgentApprovalRequest, AgentChatMessage, ToolRisk } from '../types';
 import type { AgentProvider, AgentProviderEvent } from '../runtime';
-import type { AgentToolResult } from '../types';
 import type { AgentProviderConfig } from './config';
 
 /**
  * Browser side of the Pi agent engine.
  *
- * The Pi SDK runs in the local Node sidecar (`server/`), which calls back into this page for every
- * phone tool: SSE streams text and tool calls down, and tool results are posted back up.
+ * The Pi SDK runs in the local Node sidecar (`server/`): it plans with thinking, executes phone
+ * tools on this machine through `adb`, and SSE-streams thinking deltas, text deltas, tool steps and
+ * approval requests to the page.
  */
 
 type ServerEvent =
   | { type: 'run-start'; runId: string }
-  | { type: 'text'; content: string }
+  | { type: 'thinking-delta'; content: string }
+  | { type: 'text-delta'; content: string }
   | {
-      type: 'tool-call';
+      type: 'tool-start';
       toolCall: { id: string; name: string; arguments: Record<string, unknown> };
+    }
+  | { type: 'tool-end'; toolCallId: string; ok: boolean; summary: string; error?: string }
+  | {
+      type: 'approval-request';
+      requestId: string;
+      toolCallId: string;
+      tool: { name: string; arguments: Record<string, unknown> };
+      risk: ToolRisk;
+      summary: string;
     }
   | { type: 'done' }
   | { type: 'error'; error: string };
 
 const SERVICE_UNAVAILABLE =
-  '没有检测到本地 AI 服务（/api/agent/run）。请在本地运行 `vp dev` 或 `vp node server/index.ts` 后再试。';
+  '没有检测到本地 AI 服务（/api/agent/run）。请在本地运行 `vp dev` 或 `vp node server/cli.ts` 后再试。';
 
 export function createPiAgentProvider(
   config: AgentProviderConfig,
   fetchImpl: typeof fetch = fetch,
 ): AgentProvider {
   return {
-    handlesToolExecution: true,
-    async *run({ userMessage, observation, signal, executeTool, conversationId }) {
+    async *run({ userMessage, deviceSerial, signal, conversationId }) {
       const conversation = conversationId ?? 'default';
       let response: Response;
 
@@ -41,8 +49,8 @@ export function createPiAgentProvider(
           body: JSON.stringify({
             conversationId: conversation,
             userMessage,
-            observation,
-            config: { model: config.model },
+            deviceSerial,
+            config: { model: config.model, approval: config.approval },
           }),
           signal,
         });
@@ -61,7 +69,6 @@ export function createPiAgentProvider(
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
-      let runId = '';
 
       try {
         while (true) {
@@ -79,51 +86,51 @@ export function createPiAgentProvider(
             const event = parseServerEvent(rawEvent);
             if (!event) continue;
 
-            if (event.type === 'run-start') {
-              runId = event.runId;
-              continue;
-            }
-
-            if (event.type === 'text') {
-              if (event.content.trim()) {
-                yield textEvent(event.content);
-              }
+            if (event.type === 'run-start' || event.type === 'done') {
+              if (event.type === 'done') return;
               continue;
             }
 
             if (event.type === 'error') {
-              yield textEvent(`AI 请求失败：${event.error}`);
+              yield { type: 'error', error: event.error };
               return;
             }
 
-            if (event.type === 'done') {
-              return;
+            if (event.type === 'thinking-delta') {
+              yield { type: 'thinking-delta', content: event.content };
+              continue;
             }
 
-            if (event.type === 'tool-call') {
-              const parsed = parseToolCall(event.toolCall);
+            if (event.type === 'text-delta') {
+              yield { type: 'text-delta', content: event.content };
+              continue;
+            }
 
-              if ('error' in parsed) {
-                const result: AgentToolResult = {
-                  ok: false,
-                  summary: 'Tool call rejected',
-                  error: parsed.error,
-                };
-                yield { type: 'tool-result', toolCallId: event.toolCall.id, result };
-                await postToolResult(fetchImpl, runId, event.toolCall.id, result);
-                await cancelRun(fetchImpl, conversation);
-                return;
-              }
+            if (event.type === 'tool-start') {
+              yield { type: 'tool-start', toolCall: event.toolCall };
+              continue;
+            }
 
-              yield { type: 'tool-call', toolCall: parsed.toolCall };
-              const result = await executeTool(parsed.toolCall);
-              yield { type: 'tool-result', toolCallId: parsed.toolCall.id, result };
-              await postToolResult(fetchImpl, runId, parsed.toolCall.id, result);
+            if (event.type === 'tool-end') {
+              yield {
+                type: 'tool-end',
+                toolCallId: event.toolCallId,
+                ok: event.ok,
+                summary: event.summary,
+                error: event.error,
+              };
+              continue;
+            }
 
-              if (!result.ok) {
-                await cancelRun(fetchImpl, conversation);
-                return;
-              }
+            if (event.type === 'approval-request') {
+              const request: AgentApprovalRequest = {
+                requestId: event.requestId,
+                toolCallId: event.toolCallId,
+                tool: event.tool,
+                risk: event.risk,
+                summary: event.summary,
+              };
+              yield { type: 'approval-request', request };
             }
           }
         }
@@ -134,6 +141,14 @@ export function createPiAgentProvider(
       } finally {
         void reader.cancel().catch(() => undefined);
       }
+    },
+
+    async respondApproval(conversationId, requestId, approved) {
+      await fetchImpl('/api/agent/approval', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ conversationId, requestId, approved }),
+      }).catch(() => undefined);
     },
   };
 }
@@ -154,34 +169,23 @@ function parseServerEvent(rawEvent: string): ServerEvent | undefined {
   }
 }
 
-function parseToolCall(raw: {
-  id: string;
-  name: string;
-  arguments: Record<string, unknown>;
-}): { toolCall: PhoneToolCall; error?: undefined } | { error: string; toolCall?: undefined } {
+export async function fetchConversationHistory(
+  conversationId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AgentChatMessage[]> {
   try {
-    return {
-      toolCall: validatePhoneToolCall({ id: raw.id, name: raw.name, arguments: raw.arguments }),
-    };
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : '工具参数校验失败' };
+    const response = await fetchImpl(
+      `/api/agent/history?conversationId=${encodeURIComponent(conversationId)}`,
+    );
+    if (!response.ok) return [];
+    const payload = (await response.json()) as { ok?: boolean; messages?: AgentChatMessage[] };
+    return payload.ok && Array.isArray(payload.messages) ? payload.messages : [];
+  } catch {
+    return [];
   }
 }
 
-async function postToolResult(
-  fetchImpl: typeof fetch,
-  runId: string,
-  toolCallId: string,
-  result: AgentToolResult,
-) {
-  await fetchImpl('/api/agent/tool-result', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ runId, toolCallId, result }),
-  }).catch(() => undefined);
-}
-
-async function cancelRun(fetchImpl: typeof fetch, conversationId: string) {
+export async function cancelAgentRun(conversationId: string, fetchImpl: typeof fetch = fetch) {
   await fetchImpl('/api/agent/cancel', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -190,5 +194,5 @@ async function cancelRun(fetchImpl: typeof fetch, conversationId: string) {
 }
 
 function textEvent(content: string): AgentProviderEvent {
-  return { type: 'text', content };
+  return { type: 'text-delta', content };
 }
