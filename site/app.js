@@ -4,6 +4,8 @@ const translations = {
     'meta.description':
       'OpenMobile mirrors an Android phone over USB into the browser and lets an AI agent inspect, tap and type — locally, with approval gates on every risky action.',
     skip: 'Skip to content',
+    'theme.toDark': 'Switch to dark mode',
+    'theme.toLight': 'Switch to light mode',
     'nav.features': 'Capabilities',
     'nav.loop': 'How it works',
     'nav.why': 'Why it matters',
@@ -130,6 +132,8 @@ const translations = {
     'meta.description':
       'OpenMobile 通过 USB 把 Android 手机投屏到浏览器，并让 AI Agent 在本地读屏、点击、输入；高风险操作必须先经过你的确认。',
     skip: '跳到正文',
+    'theme.toDark': '切换到暗黑模式',
+    'theme.toLight': '切换到浅色模式',
     'nav.features': '功能',
     'nav.loop': '工作方式',
     'nav.why': '价值',
@@ -247,6 +251,7 @@ const translations = {
 };
 
 const STORAGE_KEY = 'open-mobile-site-lang';
+const THEME_KEY = 'open-mobile-site-theme';
 let currentLang = 'en';
 
 function detectLang() {
@@ -288,7 +293,38 @@ function applyLang(lang, { rerender = true } = {}) {
     /* ignore */
   }
 
+  updateThemeUi();
   if (rerender) resetDemo();
+}
+
+/* ---------- Theme ---------- */
+
+function currentTheme() {
+  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+}
+
+function updateThemeUi() {
+  const dark = currentTheme() === 'dark';
+  const label = t(dark ? 'theme.toLight' : 'theme.toDark');
+  const button = document.getElementById('themeToggle');
+  if (button) {
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#0b1511' : '#f2f5f2');
+}
+
+function setTheme(theme, persist = true) {
+  document.documentElement.dataset.theme = theme;
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      /* ignore */
+    }
+  }
+  updateThemeUi();
 }
 
 /* ---------- Interactive bench demo ---------- */
@@ -510,6 +546,19 @@ document.querySelectorAll('.lang-switch button').forEach((btn) => {
   });
 });
 
+document.getElementById('themeToggle')?.addEventListener('click', () => {
+  setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+});
+
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (event) => {
+  try {
+    if (localStorage.getItem(THEME_KEY)) return;
+  } catch {
+    /* ignore */
+  }
+  setTheme(event.matches ? 'dark' : 'light', false);
+});
+
 document.querySelectorAll('.view-toggle button').forEach((btn) => {
   btn.addEventListener('click', () => {
     const view = btn.dataset.view;
@@ -550,4 +599,5 @@ document.querySelectorAll('.copy-btn').forEach((btn) => {
 });
 
 applyLang(detectLang(), { rerender: false });
+updateThemeUi();
 resetDemo();
