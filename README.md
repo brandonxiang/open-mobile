@@ -64,7 +64,7 @@ OPENMOB_DEEPSEEK_API_KEY=sk-...    # DeepSeek
 ANTHROPIC_API_KEY=sk-ant-...       # Anthropic
 ```
 
-The settings button in the sidebar footer picks the model from `GET /api/agent/models` (every `provider/model` that pi has credentials for). The selection is stored in `localStorage`; `VITE_AGENT_MODEL` in `.env` sets the build-time default.
+The settings button in the sidebar footer picks the model from `GET /api/agent/models` (every `provider/model` that pi has credentials for). The selection is stored in `localStorage`; `VITE_AGENT_MODEL` in `.env` sets the build-time default. `.env` only feeds `VITE_*` values into the web build, so server credentials above must come from `~/.pi` or the shell environment.
 
 Agent tools run on the server through `adb` (`ui`, `screenshot`, `tap`, `swipe`, `type`, `key`, `app`, `adbShell`) with risk classification and approval modes (`always-ask`, `auto-safe`, `full-approve`). Conversations persist under `~/.openmob/sessions/` and are rebuilt in the UI through `GET /api/agent/history?conversationId=`.
 
