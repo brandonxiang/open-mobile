@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import type { AgentProviderContext, AgentProviderEvent } from '../../runtime';
 import type { AgentProviderConfig } from '../config';
-import { createPiAgentProvider } from '../pi';
+import { createPiAgentProvider, fetchConversationHistory } from '../pi';
 
 const config: AgentProviderConfig = {
   kind: 'pi',
   model: 'openai/gpt-4.1-mini',
+  approval: 'auto-safe',
 };
 
 function sseResponse(events: unknown[]) {
@@ -37,10 +38,10 @@ async function collect(
   const events: AgentProviderEvent[] = [];
 
   for await (const event of provider.run({
-    userMessage: '点击登录按钮',
+    userMessage: '打开设置',
     signal: new AbortController().signal,
     conversationId: 'conv-1',
-    executeTool: async () => ({ ok: true, summary: 'Tapped' }),
+    deviceSerial: 'serial-1',
     ...context,
   })) {
     events.push(event);
@@ -50,119 +51,121 @@ async function collect(
 }
 
 describe('pi agent provider', () => {
-  it('streams text, runs browser tool calls and posts the result back', async () => {
-    const fetchImpl = vi
-      .fn()
-      .mockResolvedValueOnce(
-        sseResponse([
-          { type: 'run-start', runId: 'run-1' },
-          { type: 'text', content: '我先点击登录按钮。' },
-          {
-            type: 'tool-call',
-            toolCall: { id: 'call-1', name: 'tap', arguments: { x: 0.5, y: 0.8 } },
-          },
-          { type: 'done' },
-        ]),
-      )
-      .mockResolvedValue(jsonResponse({ ok: true }));
+  it('streams thinking, text, tool steps and approval requests from the server', async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(
+      sseResponse([
+        { type: 'run-start', runId: 'run-1' },
+        { type: 'thinking-delta', content: '先读取控件树。' },
+        { type: 'tool-start', toolCall: { id: 'call-1', name: 'ui', arguments: {} } },
+        {
+          type: 'approval-request',
+          requestId: 'approval-1',
+          toolCallId: 'call-2',
+          tool: { name: 'adbShell', arguments: { command: 'input keyevent 3' } },
+          risk: 'high',
+          summary: '执行 adb shell：input keyevent 3',
+        },
+        { type: 'tool-end', toolCallId: 'call-1', ok: true, summary: '控件树 3 个节点' },
+        { type: 'text-delta', content: '已打开设置。' },
+        { type: 'done' },
+      ]),
+    );
 
-    const executeTool = vi.fn().mockResolvedValue({ ok: true, summary: 'Tapped at 50%, 80%' });
     const provider = createPiAgentProvider(config, fetchImpl as unknown as typeof fetch);
-
-    const events = await collect(provider, { executeTool });
+    const events = await collect(provider, {});
 
     expect(events).toEqual([
-      { type: 'text', content: '我先点击登录按钮。' },
-      { type: 'tool-call', toolCall: { id: 'call-1', name: 'tap', arguments: { x: 0.5, y: 0.8 } } },
+      { type: 'thinking-delta', content: '先读取控件树。' },
+      { type: 'tool-start', toolCall: { id: 'call-1', name: 'ui', arguments: {} } },
       {
-        type: 'tool-result',
-        toolCallId: 'call-1',
-        result: { ok: true, summary: 'Tapped at 50%, 80%' },
+        type: 'approval-request',
+        request: {
+          requestId: 'approval-1',
+          toolCallId: 'call-2',
+          tool: { name: 'adbShell', arguments: { command: 'input keyevent 3' } },
+          risk: 'high',
+          summary: '执行 adb shell：input keyevent 3',
+        },
       },
+      { type: 'tool-end', toolCallId: 'call-1', ok: true, summary: '控件树 3 个节点' },
+      { type: 'text-delta', content: '已打开设置。' },
     ]);
-    expect(executeTool).toHaveBeenCalledWith({
-      id: 'call-1',
-      name: 'tap',
-      arguments: { x: 0.5, y: 0.8 },
-    });
 
     const [runUrl, runRequest] = fetchImpl.mock.calls[0];
     expect(runUrl).toBe('/api/agent/run');
     expect(JSON.parse(runRequest.body as string)).toMatchObject({
       conversationId: 'conv-1',
-      userMessage: '点击登录按钮',
-      config: { model: 'openai/gpt-4.1-mini' },
-    });
-
-    const [resultUrl, resultRequest] = fetchImpl.mock.calls[1];
-    expect(resultUrl).toBe('/api/agent/tool-result');
-    expect(JSON.parse(resultRequest.body as string)).toEqual({
-      runId: 'run-1',
-      toolCallId: 'call-1',
-      result: { ok: true, summary: 'Tapped at 50%, 80%' },
+      userMessage: '打开设置',
+      deviceSerial: 'serial-1',
+      config: { model: 'openai/gpt-4.1-mini', approval: 'auto-safe' },
     });
   });
 
-  it('cancels the run when a tool fails in the browser', async () => {
+  it('maps server errors to a provider error event', async () => {
     const fetchImpl = vi
       .fn()
-      .mockResolvedValueOnce(
-        sseResponse([
-          { type: 'run-start', runId: 'run-2' },
+      .mockResolvedValueOnce(sseResponse([{ type: 'error', error: '模型不可用' }]));
+    const provider = createPiAgentProvider(config, fetchImpl as unknown as typeof fetch);
+
+    const events = await collect(provider, {});
+
+    expect(events).toEqual([{ type: 'error', error: '模型不可用' }]);
+  });
+
+  it('posts approval decisions to the server', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ ok: true }));
+    const provider = createPiAgentProvider(config, fetchImpl as unknown as typeof fetch);
+
+    await provider.respondApproval?.('conv-1', 'approval-1', true);
+
+    const [url, request] = fetchImpl.mock.calls[0];
+    expect(url).toBe('/api/agent/approval');
+    expect(JSON.parse(request.body as string)).toEqual({
+      conversationId: 'conv-1',
+      requestId: 'approval-1',
+      approved: true,
+    });
+  });
+
+  it('loads persisted conversation history from the server', async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(
+      jsonResponse({
+        ok: true,
+        messages: [
+          { id: 'history-user-1', role: 'user', kind: 'user', content: '打开设置' },
           {
-            type: 'tool-call',
-            toolCall: { id: 'call-1', name: 'tap', arguments: { x: 0.5, y: 0.8 } },
+            id: 'history-assistant-2',
+            role: 'assistant',
+            kind: 'assistant',
+            thinking: '先看界面',
+            text: '已打开。',
+            tools: [],
           },
-          { type: 'done' },
-        ]),
-      )
-      .mockResolvedValue(jsonResponse({ ok: true }));
-
-    const provider = createPiAgentProvider(config, fetchImpl as unknown as typeof fetch);
-
-    const events = await collect(provider, {
-      executeTool: async () => ({
-        ok: false,
-        summary: 'Phone is not connected',
-        error: 'Connect an Android device before running tap.',
+        ],
       }),
-    });
+    );
 
-    expect(events[events.length - 1]).toMatchObject({
-      type: 'tool-result',
-      result: { ok: false, summary: 'Phone is not connected' },
-    });
-    const urls = fetchImpl.mock.calls.map(([url]) => url);
-    expect(urls).toEqual(['/api/agent/run', '/api/agent/tool-result', '/api/agent/cancel']);
+    const history = await fetchConversationHistory('conv-1', fetchImpl as unknown as typeof fetch);
+
+    expect(fetchImpl.mock.calls[0][0]).toBe('/api/agent/history?conversationId=conv-1');
+    expect(history).toHaveLength(2);
+    expect(history[0]).toMatchObject({ role: 'user', content: '打开设置' });
+    expect(history[1]).toMatchObject({ role: 'assistant', text: '已打开。' });
   });
 
-  it('reports a missing local agent service', async () => {
-    const fetchImpl = vi.fn().mockRejectedValueOnce(new Error('connection refused'));
+  it('returns an empty history when the endpoint fails', async () => {
+    const fetchImpl = vi.fn().mockRejectedValue(new Error('offline'));
+    const history = await fetchConversationHistory('conv-1', fetchImpl as unknown as typeof fetch);
+    expect(history).toEqual([]);
+  });
+
+  it('reports a friendly message when the local service is unavailable', async () => {
+    const fetchImpl = vi.fn().mockRejectedValue(new Error('offline'));
     const provider = createPiAgentProvider(config, fetchImpl as unknown as typeof fetch);
 
     const events = await collect(provider, {});
 
-    expect(events).toHaveLength(1);
-    expect((events[0] as { content: string }).content).toContain('没有检测到本地 AI 服务');
-  });
-
-  it('surfaces server-side agent errors as text', async () => {
-    const fetchImpl = vi
-      .fn()
-      .mockResolvedValueOnce(
-        sseResponse([
-          { type: 'run-start', runId: 'run-3' },
-          { type: 'error', error: '未找到模型：openai/missing' },
-          { type: 'done' },
-        ]),
-      )
-      .mockResolvedValue(jsonResponse({ ok: true }));
-
-    const provider = createPiAgentProvider(config, fetchImpl as unknown as typeof fetch);
-
-    const events = await collect(provider, {});
-
-    expect(events).toHaveLength(1);
-    expect((events[0] as { content: string }).content).toContain('未找到模型：openai/missing');
+    expect(events[0]).toMatchObject({ type: 'text-delta' });
+    expect((events[0] as { content: string }).content).toContain('/api/agent/run');
   });
 });

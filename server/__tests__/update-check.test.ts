@@ -234,12 +234,20 @@ describe('doctor command', () => {
       packageName: 'openmobile',
       nodeVersion: '24.0.0',
       listModels: () => [{ provider: 'deepseek' }, { provider: 'openai' }],
+      listAdbDevices: async () => [{ serial: 'serial-1', state: 'device' }],
       rootDir: makeGitDir(),
       gitRun: fakeGit({ version: '1.0.0', behind: 0 }),
     });
 
     expect(report.ok).toBe(true);
-    expect(report.checks.map((check) => check.status)).toEqual(['ok', 'ok', 'ok', 'ok', 'ok']);
+    expect(report.checks.map((check) => check.status)).toEqual([
+      'ok',
+      'ok',
+      'ok',
+      'ok',
+      'ok',
+      'ok',
+    ]);
     expect(formatDoctorReport(report)).toContain('已是最新（v1.0.0）');
   });
 
@@ -252,6 +260,7 @@ describe('doctor command', () => {
       packageName: 'openmobile',
       nodeVersion: '18.20.0',
       listModels: () => [],
+      listAdbDevices: async () => [],
       rootDir: makeGitDir(),
       gitRun: fakeGit({ version: '2.0.0', behind: 1 }),
     });

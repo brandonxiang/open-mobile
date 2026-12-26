@@ -1,11 +1,12 @@
 # OpenMobile
 
-OpenMobile is a React + Vite+ web app for casting an Android device over USB into a browser-style review surface. The page does the device work (WebUSB talks to the phone, WebCodecs decodes the screen stream) and a small local Node sidecar runs the AI agent loop with the Pi SDK, calling back into the page for every phone tool.
+OpenMobile is a React + Vite+ web app for casting an Android device over USB into a browser-style review surface. The local Node sidecar owns the device: it drives `adb` directly and bootstraps `scrcpy`, forwarding the H.264 stream to the page over `/api/device/stream`. The page only decodes the stream with WebCodecs and forwards touch input. The same sidecar runs the AI agent loop with the Pi SDK.
 
 ## Requirements
 
-- Android phone with USB debugging enabled
-- Chromium-based browser (WebUSB + WebCodecs)
+- Android phone with USB debugging enabled, connected to the machine running the server
+- `adb` (Android platform-tools) available on `PATH`
+- Chromium-based browser (WebCodecs)
 - Node.js 20+ (runs the `open-mobile` CLI / Pi agent sidecar) and the Vite+ `vp` CLI
 
 ## Development
@@ -15,7 +16,7 @@ vp install
 vp dev
 ```
 
-`vp dev` serves both the page and the agent API (`/api/agent/*`) through Vite middleware, so one command is enough during development. Open the Vite URL (a secure context is required for WebUSB: `http://localhost` works, other hosts need HTTPS), connect the Android phone, then click `Connect Android`.
+`vp dev` serves the page, the device API (`/api/device/*`) and the agent API (`/api/agent/*`) through Vite middleware, so one command is enough during development. Open the Vite URL (a secure context is required for WebCodecs: `http://localhost` works, other hosts need HTTPS), pick the connected phone in the top bar (a dropdown appears when several devices are attached), then click `Connect Android`.
 
 ## CLI
 
@@ -41,12 +42,12 @@ open-mobile help       # show help
 
 Commands:
 
-| Command                            | Description                                                                                 |
-| ---------------------------------- | ------------------------------------------------------------------------------------------- |
-| `open-mobile`, `open-mobile serve` | Start the local server (default)                                                            |
-| `open-mobile doctor`               | Report Node.js version, web build, Pi models, port availability and update state            |
-| `open-mobile update`               | Upgrade to the latest version (`git pull` in a checkout, package-manager install otherwise) |
-| `open-mobile help`                 | Show usage                                                                                  |
+| Command                            | Description                                                                                   |
+| ---------------------------------- | --------------------------------------------------------------------------------------------- |
+| `open-mobile`, `open-mobile serve` | Start the local server (default)                                                              |
+| `open-mobile doctor`               | Report Node.js version, web build, Pi models, ADB/devices, port availability and update state |
+| `open-mobile update`               | Upgrade to the latest version (`git pull` in a checkout, package-manager install otherwise)   |
+| `open-mobile help`                 | Show usage                                                                                    |
 
 Options:
 
@@ -66,7 +67,7 @@ Options:
 
 `vp run serve` runs the same CLI straight from source (`server/cli.ts`) without packing. `vp preview` also mounts the agent API for smoke tests.
 
-WebUSB needs a secure context, so keep using `http://localhost` / `http://127.0.0.1` or put an HTTPS proxy in front of the server.
+WebCodecs needs a secure context, so keep using `http://localhost` / `http://127.0.0.1` or put an HTTPS proxy in front of the server.
 
 ## AI agent (Pi SDK)
 
@@ -74,9 +75,15 @@ The chat engine is [`@earendil-works/pi-coding-agent`](https://www.npmjs.com/pac
 
 - `server/cli.ts` + `server/cli-args.ts` + `server/http-server.ts` — the `open-mobile` CLI and its HTTP server
 - `server/pi-runtime.ts` — `AuthStorage` + `ModelRegistry` credentials and model discovery
-- `server/agent-runs.ts` — one in-memory Pi `AgentSession` per browser conversation (SSE run stream)
-- `server/phone-tools.ts` — Pi custom tools (`tap`, `swipe`, `typeText`, `screenshot`, …) that forward the call to the page and wait for the result
-- `src/agent/providers/pi.ts` — browser provider: reads the SSE stream, executes tools with WebUSB, posts results back
+- `server/adb.ts` — thin `adb` CLI wrapper (devices, shell, exec-out, push, forward)
+- `server/scrcpy.ts` + `server/device-routes.ts` — scrcpy bootstrap over `adb forward` and the `/api/device/*` endpoints (device list, framed video stream, control writes, shell)
+- `server/agent-runs.ts` — one Pi `AgentSession` per browser conversation (SSE run stream)
+- `server/agent-history.ts` — persists each conversation's pi session under `~/.open-mobile/sessions/` and rebuilds UI history via `GET /api/agent/history?conversationId=`
+- `server/phone-tools.ts` — Pi custom tools (`ui`, `screenshot`, `tap`, `swipe`, `type`, `key`, `app`, `adbShell`) executed on the server through `adb`, with risk classification and per-run approval (`always-ask` / `auto-safe` / `full-approve`)
+- `server/ui-tree.ts` + `server/device-context.ts` + `server/app-launcher.ts` — control-tree parsing, device state injection, app launch/listing
+- `src/agent/providers/pi.ts` — browser provider: reads the SSE stream (thinking deltas, text deltas, tool steps, approval requests) and posts approval decisions back
+
+Model calls run with thinking enabled (`medium`). The page only renders the final answer; thinking and tool steps live in a collapsed “思考与操作” block per reply, and mutating actions ask for confirmation according to the approval mode in settings.
 
 Credentials come from `~/.pi` (pi's own `auth.json`) or the server environment:
 

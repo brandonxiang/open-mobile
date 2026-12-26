@@ -6,7 +6,7 @@ import {
   PlayCircleOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Tag, Tooltip } from 'antd';
+import { Alert, Button, Select, Tag, Tooltip } from 'antd';
 import type {
   AndroidCastDeviceInfo,
   AndroidCastPhase,
@@ -14,6 +14,7 @@ import type {
   AndroidCastSupport,
   AndroidCastVideoSize,
 } from '@/services/androidCast';
+import type { DeviceListEntry } from '@/services/deviceApi';
 
 export const phaseCopy: Record<AndroidCastPhase, string> = {
   idle: '等待连接',
@@ -25,6 +26,12 @@ export const phaseCopy: Record<AndroidCastPhase, string> = {
   streaming: '投屏中',
   error: '连接失败',
 };
+
+function formatDeviceOption(device: DeviceListEntry): string {
+  const suffix =
+    device.state === 'unauthorized' ? '（未授权）' : device.state === 'offline' ? '（离线）' : '';
+  return `${device.name || device.serial}${suffix}`;
+}
 
 export interface CastStatusCheck {
   label: string;
@@ -38,6 +45,9 @@ export interface PhoneStageProps {
   checks: CastStatusCheck[];
   connectedLabel: string;
   deviceInfo: AndroidCastDeviceInfo | undefined;
+  devices?: DeviceListEntry[];
+  selectedDeviceSerial?: string;
+  onSelectDevice?: (serial: string) => void;
   isConnecting: boolean;
   onCastToggle: () => void;
   onClearCastError: () => void;
@@ -56,6 +66,9 @@ export function PhoneStage({
   checks,
   connectedLabel,
   deviceInfo,
+  devices = [],
+  selectedDeviceSerial,
+  onSelectDevice,
   isConnecting,
   onCastToggle,
   onClearCastError,
@@ -96,7 +109,25 @@ export function PhoneStage({
 
         <span className="bar-device" title={deviceTitle}>
           <MobileOutlined />
-          <strong>{connectedLabel}</strong>
+          {devices.length > 0 ? (
+            <Select
+              className="bar-device-select"
+              size="small"
+              aria-label="Android device"
+              value={selectedDeviceSerial}
+              placeholder="选择设备"
+              options={devices.map((device) => ({
+                value: device.serial,
+                label: formatDeviceOption(device),
+                disabled: device.state !== 'device',
+              }))}
+              onChange={(value: string) => onSelectDevice?.(value)}
+              disabled={Boolean(session) || isConnecting}
+              popupMatchSelectWidth={false}
+            />
+          ) : (
+            <strong>{connectedLabel}</strong>
+          )}
           {deviceInfo?.androidVersion ? <em>Android {deviceInfo.androidVersion}</em> : null}
         </span>
 
@@ -134,7 +165,7 @@ export function PhoneStage({
           type="warning"
           showIcon
           title={castError}
-          description="WebUSB 设备选择器需要点页面里的 Connect Android 按钮触发；如果没有弹窗，请确认使用的是普通 Chrome/Edge 等 Chromium 浏览器窗口。"
+          description="请确认手机已通过 USB 连接到运行服务的电脑，并在手机上允许 USB 调试授权。"
           closable
           onClose={onClearCastError}
         />

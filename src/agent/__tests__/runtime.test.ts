@@ -1,158 +1,153 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { createMockAgentProvider } from './mockProvider';
-import { createAgentRun } from '../runtime';
+import { applyAgentEvent, createAgentRun } from '../runtime';
+import type { AgentChatMessage } from '../types';
 
 async function collectEvents(run: ReturnType<typeof createAgentRun>) {
   const events = [];
-
   for await (const event of run.events) {
     events.push(event);
   }
-
   return events;
 }
 
 describe('agent runtime', () => {
-  it('streams status, assistant text, tool calls, and tool results', async () => {
+  it('streams thinking, text, tool steps and approval requests', async () => {
     const run = createAgentRun({
-      userMessage: '点一下登录按钮',
+      userMessage: '打开设置',
+      conversationId: 'conv-1',
+      deviceSerial: 'serial-1',
       provider: createMockAgentProvider([
-        { type: 'text', content: '我会先点击安全的登录按钮。' },
+        { type: 'thinking-delta', content: '先看当前界面。' },
+        { type: 'tool-start', toolCall: { id: 'call-1', name: 'ui', arguments: {} } },
         {
-          type: 'tool-call',
-          toolCall: { id: 'tool-1', name: 'tap', arguments: { x: 0.5, y: 0.8 } },
+          type: 'approval-request',
+          request: {
+            requestId: 'approval-1',
+            toolCallId: 'call-1',
+            tool: { name: 'adbShell', arguments: { command: 'rm -rf /sdcard/x' } },
+            risk: 'high',
+            summary: '执行 adb shell：rm -rf /sdcard/x',
+          },
         },
-        { type: 'text', content: '点击完成。' },
+        { type: 'tool-end', toolCallId: 'call-1', ok: true, summary: '控件树 3 个节点' },
+        { type: 'text-delta', content: '已经打开设置。' },
       ]),
-      executeTool: async () => ({
-        ok: true,
-        summary: 'Tapped at 50%, 80%',
-      }),
     });
 
     const events = await collectEvents(run);
 
     expect(events.map((event) => event.type)).toEqual([
       'status',
-      'message',
-      'tool-call',
-      'tool-result',
-      'message',
+      'assistant-start',
+      'thinking-delta',
+      'tool-start',
+      'approval-request',
+      'tool-end',
+      'text-delta',
       'status',
     ]);
-    expect(events[events.length - 1]).toMatchObject({ type: 'status', status: 'completed' });
+    expect(events[0]).toEqual({ type: 'status', status: 'thinking' });
+    expect(events[events.length - 1]).toEqual({ type: 'status', status: 'completed' });
   });
 
-  it('captures observations before provider work and after tool execution', async () => {
-    const observations = [
-      { connected: true, recentLogs: ['before'], capturedAt: '2026-05-17T10:00:00.000Z' },
-      { connected: true, recentLogs: ['after'], capturedAt: '2026-05-17T10:00:01.000Z' },
-    ];
-    let observedBeforeRun = false;
-
+  it('surfaces provider errors and fails the run', async () => {
     const run = createAgentRun({
-      userMessage: '观察并点击',
+      userMessage: '打开设置',
+      provider: createMockAgentProvider([{ type: 'error', error: '模型不可用' }]),
+    });
+
+    const events = await collectEvents(run);
+
+    expect(events).toContainEqual({ type: 'error', error: '模型不可用' });
+    expect(events[events.length - 1]).toEqual({ type: 'status', status: 'failed' });
+  });
+
+  it('marks the run cancelled when aborted before the provider streams', async () => {
+    const yieldSpy = vi.fn();
+    const run = createAgentRun({
+      userMessage: '打开设置',
       provider: {
-        async *run(context) {
-          observedBeforeRun = context.observation?.recentLogs[0] === 'before';
-          yield {
-            type: 'tool-call',
-            toolCall: { id: 'tool-1', name: 'tap', arguments: { x: 0.5, y: 0.8 } },
-          };
+        async *run() {
+          yieldSpy();
+          yield { type: 'text-delta', content: 'late' };
         },
       },
-      getObservation: async () => observations.shift(),
-      executeTool: async () => ({
-        ok: true,
-        summary: 'Tapped at 50%, 80%',
-      }),
     });
-
-    await collectEvents(run);
-
-    expect(observedBeforeRun).toBe(true);
-    expect(observations).toEqual([]);
-  });
-
-  it('fails the run when a tool result fails', async () => {
-    const run = createAgentRun({
-      userMessage: '点一下登录按钮',
-      provider: createMockAgentProvider([
-        {
-          type: 'tool-call',
-          toolCall: { id: 'tool-1', name: 'tap', arguments: { x: 0.5, y: 0.8 } },
-        },
-      ]),
-      executeTool: async () => ({
-        ok: false,
-        summary: 'Phone is not connected',
-        error: 'Connect an Android device before running tap.',
-      }),
-    });
-
-    const events = await collectEvents(run);
-
-    expect(events[events.length - 2]).toMatchObject({
-      type: 'tool-result',
-      result: {
-        ok: false,
-        summary: 'Phone is not connected',
-      },
-    });
-    expect(events[events.length - 1]).toMatchObject({ type: 'status', status: 'failed' });
-  });
-
-  it('keeps message ids unique when a provider reuses tool call ids', async () => {
-    const run = createAgentRun({
-      userMessage: '连续操作',
-      provider: createMockAgentProvider([
-        {
-          type: 'tool-call',
-          toolCall: { id: 'tool-1', name: 'tap', arguments: { x: 0.5, y: 0.8 } },
-        },
-        {
-          type: 'tool-call',
-          toolCall: { id: 'tool-1', name: 'tap', arguments: { x: 0.4, y: 0.7 } },
-        },
-      ]),
-      executeTool: async () => ({
-        ok: true,
-        summary: 'Tapped',
-      }),
-    });
-
-    const events = await collectEvents(run);
-    const messageIds = events
-      .filter((event) => 'message' in event)
-      .map((event) => event.message.id);
-
-    expect(new Set(messageIds).size).toBe(messageIds.length);
-    expect(
-      events
-        .filter((event) => event.type === 'tool-result')
-        .map((event) => event.message.toolCallId),
-    ).toEqual(['tool-1', 'tool-1']);
-  });
-
-  it('can cancel an active run', async () => {
-    const run = createAgentRun({
-      userMessage: '开始审查',
-      provider: createMockAgentProvider([{ type: 'text', content: '这条不应该出现。' }]),
-      executeTool: async () => ({
-        ok: true,
-        summary: 'unused',
-      }),
-    });
-
-    await expect(run.events.next()).resolves.toMatchObject({
-      value: { type: 'status', status: 'thinking' },
-    });
-
+    const iterator = run.events;
+    await iterator.next(); // status
+    await iterator.next(); // assistant-start
     run.cancel();
+    const rest = [];
+    for await (const event of iterator) {
+      rest.push(event);
+    }
+    expect(rest).toEqual([{ type: 'status', status: 'cancelled' }]);
+    expect(yieldSpy).not.toHaveBeenCalled();
+  });
+});
 
-    await expect(run.events.next()).resolves.toMatchObject({
-      value: { type: 'status', status: 'cancelled' },
+describe('applyAgentEvent', () => {
+  function seed(): AgentChatMessage[] {
+    return [
+      { id: 'user-1', role: 'user', kind: 'user', content: '打开设置' },
+      {
+        id: 'assistant-1',
+        role: 'assistant',
+        kind: 'assistant',
+        thinking: '',
+        text: '',
+        tools: [],
+      },
+    ];
+  }
+
+  it('accumulates thinking and text deltas into the last assistant turn', () => {
+    let messages = seed();
+    messages = applyAgentEvent(messages, { type: 'thinking-delta', content: '先' });
+    messages = applyAgentEvent(messages, { type: 'thinking-delta', content: '观察' });
+    messages = applyAgentEvent(messages, { type: 'text-delta', content: '已打开' });
+    messages = applyAgentEvent(messages, { type: 'text-delta', content: '设置。' });
+
+    const assistant = messages[1];
+    expect(assistant).toMatchObject({
+      role: 'assistant',
+      thinking: '先观察',
+      text: '已打开设置。',
     });
-    await expect(run.events.next()).resolves.toMatchObject({ done: true });
+  });
+
+  it('tracks tool steps from tool-start to tool-end', () => {
+    let messages = seed();
+    messages = applyAgentEvent(messages, {
+      type: 'tool-start',
+      toolCall: { id: 'call-1', name: 'tap', arguments: { node: 2 } },
+    });
+    expect(messages[1]).toMatchObject({
+      tools: [{ id: 'call-1', name: 'tap', status: 'running' }],
+    });
+
+    messages = applyAgentEvent(messages, {
+      type: 'tool-end',
+      toolCallId: 'call-1',
+      ok: false,
+      summary: '点击失败',
+      error: '点击失败',
+    });
+    expect(messages[1]).toMatchObject({
+      tools: [{ id: 'call-1', status: 'failed', summary: '点击失败', error: '点击失败' }],
+    });
+  });
+
+  it('appends error text when the provider fails', () => {
+    const messages = applyAgentEvent(seed(), { type: 'error', error: '模型不可用' });
+    expect(messages[1]).toMatchObject({ text: 'AI 请求失败：模型不可用' });
+  });
+
+  it('ignores duplicate assistant-start events', () => {
+    const messages = seed();
+    expect(applyAgentEvent(messages, { type: 'assistant-start', messageId: 'assistant-1' })).toBe(
+      messages,
+    );
   });
 });

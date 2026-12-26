@@ -32,18 +32,9 @@ importers:
       '@sinclair/typebox':
         specifier: ^0.34.52
         version: 0.34.52
-      '@yume-chan/adb':
-        specifier: ^2.6.0
-        version: 2.6.0
-      '@yume-chan/adb-credential-web':
-        specifier: ^2.1.0
-        version: 2.1.0
-      '@yume-chan/adb-daemon-webusb':
-        specifier: ^2.3.2
-        version: 2.3.2
-      '@yume-chan/adb-scrcpy':
-        specifier: ^2.3.2
-        version: 2.3.2
+      '@yume-chan/fetch-scrcpy-server':
+        specifier: ^1.0.0
+        version: 1.0.0
       '@yume-chan/scrcpy':
         specifier: ^2.3.0
         version: 2.3.0
@@ -78,15 +69,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.2.3
         version: 19.2.3(@types/react@19.2.15)
-      '@types/w3c-web-usb':
-        specifier: ^1.0.14
-        version: 1.0.14
       '@vitejs/plugin-react':
         specifier: ^6.0.2
         version: 6.0.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@25.9.1)(jiti@2.7.0)(sass@1.100.0)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0))
-      '@yume-chan/fetch-scrcpy-server':
-        specifier: ^1.0.0
-        version: 1.0.0
       globals:
         specifier: ^17.6.0
         version: 17.6.0
@@ -96,9 +81,9 @@ importers:
       sass:
         specifier: ^1.100.0
         version: 1.100.0
-      typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
+      tsrs:
+        specifier: ^7.1.0
+        version: 7.1.0
       vite:
         specifier: 'catalog:'
         version: '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@25.9.1)(jiti@2.7.0)(sass@1.100.0)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)'
@@ -1398,9 +1383,6 @@ packages:
   '@types/unist@3.0.3':
     resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
 
-  '@types/w3c-web-usb@1.0.14':
-    resolution: {integrity: sha512-Qu3Nn6JFuF4+sHKYl+IcX9vYiI40ogleXzFFSxoE1W94rG98o/kXs8uJ0QSfFzuwBCZWlGfUGpPkgwuuX4PchA==}
-
   '@upsetjs/venn.js@2.0.0':
     resolution: {integrity: sha512-WbBhLrooyePuQ1VZxrJjtLvTc4NVfpOyKx0sKqioq9bX1C1m7Jgykkn8gLrtwumBioXIqam8DLxp88Adbue6Hw==}
 
@@ -1626,18 +1608,6 @@ packages:
     resolution: {integrity: sha512-VFgy7LafoNyz55BG+7CK0fHTaplhimu4my0GZOKmHFO6p/J0t4KXPwh2dxUKgKsobzrUTANxzGCzyXLYyXjw7A==}
     cpu: [x64]
     os: [win32]
-
-  '@yume-chan/adb-credential-web@2.1.0':
-    resolution: {integrity: sha512-ps5XWt+xxm6Mi9eF80ePprPJ/uRFMhfR437betQE8hixrjdZpkZgMlqZU6GlnuebMi0djrbP8GWB49jJekJVYA==}
-
-  '@yume-chan/adb-daemon-webusb@2.3.2':
-    resolution: {integrity: sha512-5ANaqsRJWFc5kKMnGALjYCrSXo5eC4u51dvYppvuBCLVjv12n7he2TPy5yEZ3XtlToRFS0kWCQC0XS8M60lRSA==}
-
-  '@yume-chan/adb-scrcpy@2.3.2':
-    resolution: {integrity: sha512-wg45dep+dYy4MAVMtsooPAo/aXKiGbpGHzcQWoHnl4uE4YJKrZK0sK5L++rPNM0WbwlPdSpZ32jMJT+i0u1Mdw==}
-
-  '@yume-chan/adb@2.6.0':
-    resolution: {integrity: sha512-1bM4/YwLUr7UHkvC3pe5fIPNNIgOQ97nUIvC4ooPZwRKG9pyHG39EihivZVmu3pm28XwHSGh5PC3sQi4ycoUXA==}
 
   '@yume-chan/async@4.1.3':
     resolution: {integrity: sha512-0vzhNJMkWUPyjKzUK4rqHEeCU6YQtF78RsB1kFRB6Y2BLupmEQNxcSb0mjKabPL9jZpCCiLa5KL8oTOJClUVaw==}
@@ -4698,8 +4668,6 @@ snapshots:
 
   '@types/unist@3.0.3': {}
 
-  '@types/w3c-web-usb@1.0.14': {}
-
   '@upsetjs/venn.js@2.0.0':
     optionalDependencies:
       d3-selection: 3.0.0
@@ -4919,35 +4887,6 @@ snapshots:
 
   '@yuku-toolchain/win32-x64@0.30.2':
     optional: true
-
-  '@yume-chan/adb-credential-web@2.1.0':
-    dependencies:
-      '@yume-chan/adb': 2.6.0
-
-  '@yume-chan/adb-daemon-webusb@2.3.2':
-    dependencies:
-      '@types/w3c-web-usb': 1.0.14
-      '@yume-chan/adb': 2.6.0
-      '@yume-chan/event': 2.0.0
-      '@yume-chan/stream-extra': 2.5.3
-      '@yume-chan/struct': 2.3.2
-
-  '@yume-chan/adb-scrcpy@2.3.2':
-    dependencies:
-      '@yume-chan/adb': 2.6.0
-      '@yume-chan/async': 4.1.3
-      '@yume-chan/event': 2.0.0
-      '@yume-chan/scrcpy': 2.3.0
-      '@yume-chan/stream-extra': 2.5.3
-      '@yume-chan/struct': 2.3.2
-
-  '@yume-chan/adb@2.6.0':
-    dependencies:
-      '@yume-chan/async': 4.1.3
-      '@yume-chan/event': 2.0.0
-      '@yume-chan/no-data-view': 2.0.0
-      '@yume-chan/stream-extra': 2.5.3
-      '@yume-chan/struct': 2.3.2
 
   '@yume-chan/async@4.1.3': {}
 
@@ -6521,7 +6460,8 @@ snapshots:
 
   typebox@1.1.38: {}
 
-  typescript@6.0.3: {}
+  typescript@6.0.3:
+    optional: true
 
   unbzip2-stream@1.4.3:
     dependencies:

@@ -1,25 +1,18 @@
 import { useCallback, useRef, useState } from 'react';
-import type { AgentMessage, AgentRunStatus, AgentToolResult } from '@/agent/types';
-import type { AgentObservation } from '@/agent/types';
-import type { PhoneToolCall } from '@/agent/tools';
-import { createAgentRun } from '@/agent/runtime';
+import { applyAgentEvent, createAgentRun } from '@/agent/runtime';
 import type { AgentProvider } from '@/agent/runtime';
+import type { AgentApprovalRequest, AgentChatMessage, AgentRunStatus } from '@/agent/types';
 
 export interface UseAgentRunOptions {
   provider: AgentProvider;
   conversationId?: string;
-  executeTool: (toolCall: PhoneToolCall) => Promise<AgentToolResult>;
-  getObservation?: () => Promise<AgentObservation | undefined> | AgentObservation | undefined;
+  deviceSerial?: string;
 }
 
-export function useAgentRun({
-  provider,
-  conversationId,
-  executeTool,
-  getObservation,
-}: UseAgentRunOptions) {
-  const [messages, setMessages] = useState<AgentMessage[]>([]);
+export function useAgentRun({ provider, conversationId, deviceSerial }: UseAgentRunOptions) {
+  const [messages, setMessages] = useState<AgentChatMessage[]>([]);
   const [status, setStatus] = useState<AgentRunStatus>('idle');
+  const [pendingApproval, setPendingApproval] = useState<AgentApprovalRequest | undefined>();
   const activeRunRef = useRef<ReturnType<typeof createAgentRun> | undefined>(undefined);
 
   const reset = useCallback(() => {
@@ -27,6 +20,7 @@ export function useAgentRun({
     activeRunRef.current = undefined;
     setMessages([]);
     setStatus('idle');
+    setPendingApproval(undefined);
   }, []);
 
   const submit = useCallback(
@@ -36,20 +30,20 @@ export function useAgentRun({
 
       activeRunRef.current?.cancel();
 
-      const userMessage: AgentMessage = {
+      const userMessage: AgentChatMessage = {
         id: `user-${crypto.randomUUID()}`,
         role: 'user',
-        kind: 'text',
+        kind: 'user',
         content: trimmed,
       };
       const run = createAgentRun({
         userMessage: trimmed,
         provider,
         conversationId,
-        executeTool,
-        getObservation,
+        deviceSerial,
       });
       activeRunRef.current = run;
+      setPendingApproval(undefined);
       setMessages((current) => [...current, userMessage]);
 
       for await (const event of run.events) {
@@ -57,16 +51,39 @@ export function useAgentRun({
           setStatus(event.status);
           continue;
         }
-
-        setMessages((current) => [...current, event.message]);
+        if (event.type === 'approval-request') {
+          setPendingApproval(event.request);
+          setStatus('waiting-for-approval');
+          continue;
+        }
+        if (event.type === 'tool-start') {
+          setStatus('executing-tool');
+        }
+        if (event.type === 'tool-end') {
+          setPendingApproval((current) =>
+            current && current.toolCallId === event.toolCallId ? undefined : current,
+          );
+        }
+        setMessages((current) => applyAgentEvent(current, event));
       }
     },
-    [conversationId, executeTool, getObservation, provider],
+    [conversationId, deviceSerial, provider],
   );
 
   const cancel = useCallback(() => {
     activeRunRef.current?.cancel();
   }, []);
+
+  const respondApproval = useCallback(
+    async (approved: boolean) => {
+      const request = pendingApproval;
+      if (!request) return;
+      setPendingApproval(undefined);
+      setStatus('thinking');
+      await provider.respondApproval?.(conversationId ?? 'default', request.requestId, approved);
+    },
+    [conversationId, pendingApproval, provider],
+  );
 
   return {
     messages,
@@ -74,5 +91,7 @@ export function useAgentRun({
     submit,
     cancel,
     reset,
+    pendingApproval,
+    respondApproval,
   };
 }

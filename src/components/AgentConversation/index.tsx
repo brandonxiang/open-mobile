@@ -11,8 +11,9 @@ import {
 } from '@ant-design/icons';
 import { Bubble, Sender, Suggestion } from '@ant-design/x';
 import type { BubbleItemType } from '@ant-design/x';
-import { Avatar, Tooltip } from 'antd';
-import type { AgentRunStatus } from '@/agent/types';
+import { Avatar, Button, Space, Tooltip } from 'antd';
+import { Alert } from 'antd';
+import type { AgentApprovalRequest, AgentRunStatus } from '@/agent/types';
 
 // SuggestionItem 类型来自 @ant-design/x，但 barrel export 未导出，本地定义
 interface SuggestionItem {
@@ -43,9 +44,17 @@ export interface AgentConversationProps {
   onSubmit: (value: string) => void;
   onCancel?: () => void;
   runStatus?: AgentRunStatus;
+  pendingApproval?: AgentApprovalRequest;
+  onRespondApproval?: (approved: boolean) => void;
   onNewConversation?: () => void;
   prompts?: PromptTemplate[];
 }
+
+const RISK_LABELS: Record<string, string> = {
+  read: '只读',
+  interactive: '交互操作',
+  high: '高风险',
+};
 
 // ---- pi 内置命令 id → icon 映射 ----
 
@@ -114,6 +123,8 @@ export function AgentConversation({
   onSubmit,
   onCancel,
   runStatus = 'idle',
+  pendingApproval,
+  onRespondApproval,
   onNewConversation,
   prompts = [],
 }: AgentConversationProps) {
@@ -187,6 +198,30 @@ export function AgentConversation({
       <div className="conversation-frame">
         <Bubble.List className="conversation-list" items={messages} role={bubbleRoles} autoScroll />
       </div>
+      {pendingApproval ? (
+        <Alert
+          className="approval-card"
+          type="warning"
+          showIcon
+          title={`需要你确认：${pendingApproval.summary}`}
+          description={
+            <div className="approval-detail">
+              <span>
+                工具 {pendingApproval.tool.name} · 风险{' '}
+                {RISK_LABELS[pendingApproval.risk] ?? pendingApproval.risk}
+              </span>
+              <Space size={8}>
+                <Button size="small" type="primary" onClick={() => onRespondApproval?.(true)}>
+                  允许执行
+                </Button>
+                <Button size="small" danger onClick={() => onRespondApproval?.(false)}>
+                  拒绝
+                </Button>
+              </Space>
+            </div>
+          }
+        />
+      ) : null}
 
       {prompts.length > 0 ? (
         <Suggestion

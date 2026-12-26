@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { createAdbClient, type AdbDevice } from './adb';
 import { listAvailableModels } from './pi-runtime';
 import { checkForUpdate, isNewerVersion, type GitRunner } from './update-check';
 
@@ -27,6 +28,7 @@ export interface DoctorOptions {
   fetchImpl?: typeof fetch;
   gitRun?: GitRunner;
   listModels?: () => Array<{ provider: string }>;
+  listAdbDevices?: () => Promise<AdbDevice[]>;
   nodeVersion?: string;
 }
 
@@ -40,6 +42,7 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorReport> {
     checkNode(options.nodeVersion ?? process.versions.node),
     checkDist(options.distDir),
     checkPiModels(options.listModels ?? listAvailableModels),
+    await checkAdb(options.listAdbDevices ?? (() => createAdbClient().listDevices())),
     await checkPort(options.host, options.port),
     await checkUpdate(options),
   ];
@@ -99,6 +102,42 @@ function checkPiModels(listModels: () => Array<{ provider: string }>): DoctorChe
       status: 'fail',
       detail: `Pi SDK 初始化失败：${error instanceof Error ? error.message : String(error)}`,
       hint: '检查 vite-plus 依赖是否安装完整：vp install',
+    };
+  }
+}
+
+export async function checkAdb(listDevices: () => Promise<AdbDevice[]>): Promise<DoctorCheck> {
+  try {
+    const devices = await listDevices();
+    const ready = devices.filter((device) => device.state === 'device');
+    const unauthorized = devices.filter((device) => device.state === 'unauthorized');
+    if (ready.length > 0) {
+      return {
+        name: 'ADB',
+        status: 'ok',
+        detail: `${ready.length} 台已授权设备（${ready.map((device) => device.serial).join(', ')}）`,
+      };
+    }
+    if (unauthorized.length > 0) {
+      return {
+        name: 'ADB',
+        status: 'warn',
+        detail: `${unauthorized.length} 台设备等待 USB 调试授权（${unauthorized.map((device) => device.serial).join(', ')}）`,
+        hint: '在手机上确认“允许 USB 调试”弹窗后重试',
+      };
+    }
+    return {
+      name: 'ADB',
+      status: 'warn',
+      detail: 'adb 可用，但没有连接 Android 设备',
+      hint: '用 USB 连接手机并开启 USB 调试',
+    };
+  } catch (error) {
+    return {
+      name: 'ADB',
+      status: 'fail',
+      detail: error instanceof Error ? error.message : String(error),
+      hint: '安装 Android platform-tools 并把 adb 加入 PATH（可用 ADB_PATH 指定路径）',
     };
   }
 }
