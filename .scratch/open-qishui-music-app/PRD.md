@@ -55,16 +55,17 @@ Agent 通过三步流程自主完成：
 
 ### 测试覆盖
 
-| 测试 | 模块 | 已有/新增 |
-|------|------|----------|
+| 测试                                        | 模块                    | 已有/新增 |
+| ------------------------------------------- | ----------------------- | --------- |
 | `"汽水音乐" → tokens 包含 "com.luna.music"` | `createAppSearchTokens` | ✅ 已新增 |
-| 陌生 app 名返回原始 normalized name | `createAppSearchTokens` | ✅ 已新增 |
-| 已有别名（疆度 → com.jiangdu）回归 | `createAppSearchTokens` | ✅ 已新增 |
-| Agent prompt 三步流程 | 集成测试（端到端） | 后续补充 |
+| 陌生 app 名返回原始 normalized name         | `createAppSearchTokens` | ✅ 已新增 |
+| 已有别名（疆度 → com.jiangdu）回归          | `createAppSearchTokens` | ✅ 已新增 |
+| Agent prompt 三步流程                       | 集成测试（端到端）      | 后续补充  |
 
 ### Prior Art
 
 现有测试风格参考 `androidCast.test.ts`：
+
 - 纯函数测试，无 mock
 - 使用 `describe/it/expect` 标准 Vitest API
 - 测试观察到的行为（输入/输出），不 mock 内部调用链

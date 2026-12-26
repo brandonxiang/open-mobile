@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import { PhoneStage } from './index';
 
 describe('components/PhoneStage', () => {
-  it('renders the Android cast controls and connect action', () => {
+  it('renders the compact status bar and connect action', () => {
     const onCastToggle = vi.fn();
 
     render(
@@ -20,10 +20,8 @@ describe('components/PhoneStage', () => {
         ]}
         connectedLabel="Android USB"
         deviceInfo={undefined}
-        isCastSideCollapsed={false}
         isConnecting={false}
         onCastToggle={onCastToggle}
-        onCastSideCollapsedChange={vi.fn()}
         onClearCastError={vi.fn()}
         onPointer={vi.fn()}
         phase="idle"
@@ -37,6 +35,10 @@ describe('components/PhoneStage', () => {
 
     expect(screen.getByRole('button', { name: 'Connect Android' })).toBeInTheDocument();
     expect(screen.getAllByText('等待连接').length).toBeGreaterThan(0);
+    expect(screen.getByLabelText('WebUSB: ready')).toBeInTheDocument();
+    expect(screen.getByText('Android USB')).toBeInTheDocument();
+    // 手机信息只在顶部一条，不再有右侧信息栏
+    expect(screen.queryByRole('complementary', { name: 'Android cast status' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Connect Android' }));
 

@@ -1,12 +1,12 @@
 # OpenMobile
 
-OpenMobile is a React + Vite+ web app for casting an Android device over USB into a browser-style review surface. Everything runs in the browser: WebUSB talks to the device, WebCodecs decodes the screen stream, and the AI agent drives the phone through tool calls.
+OpenMobile is a React + Vite+ web app for casting an Android device over USB into a browser-style review surface. The page does the device work (WebUSB talks to the phone, WebCodecs decodes the screen stream) and a small local Node sidecar runs the AI agent loop with the Pi SDK, calling back into the page for every phone tool.
 
 ## Requirements
 
 - Android phone with USB debugging enabled
 - Chromium-based browser (WebUSB + WebCodecs)
-- Vite+ `vp` CLI
+- Node.js 20+ (runs the `open-mobile` CLI / Pi agent sidecar) and the Vite+ `vp` CLI
 
 ## Development
 
@@ -15,36 +15,60 @@ vp install
 vp dev
 ```
 
-Open the Vite URL (a secure context is required for WebUSB: `http://localhost` works, other hosts need HTTPS), connect the Android phone, then click `Connect Android`.
+`vp dev` serves both the page and the agent API (`/api/agent/*`) through Vite middleware, so one command is enough during development. Open the Vite URL (a secure context is required for WebUSB: `http://localhost` works, other hosts need HTTPS), connect the Android phone, then click `Connect Android`.
 
-## Production build
+## CLI
 
-```bash
-vp build
-vp preview
-```
-
-The built `dist/` folder is a static site. Serve it over HTTPS (or `localhost`) so WebUSB, WebCodecs, and the scrcpy server binary load from a secure origin.
-
-## Agent Provider
-
-The AI agent calls an OpenAI-compatible `/chat/completions` endpoint directly from the browser with function calling. Phone tools (tap, swipe, type, screenshot, launch app …) are executed in the page against the connected device.
-
-Click the settings button in the sidebar footer to set:
-
-- **Base URL** — default `https://api.openai.com/v1`; for DeepSeek use `https://api.deepseek.com/v1`
-- **Model** — default `gpt-4.1-mini`; for DeepSeek use `deepseek-chat`
-- **API Key** — your key
-
-Settings are kept in `localStorage`, so the API key stays in this browser. They can also be provided as build-time defaults in `.env`:
+`open-mobile` is the product entry point: it starts the local server (built web app + Pi agent API) and opens the browser.
 
 ```bash
-VITE_AGENT_BASE_URL=https://api.openai.com/v1
-VITE_AGENT_MODEL=gpt-4.1-mini
-VITE_AGENT_API_KEY=sk-...
+vp run build     # build the web app (dist/) and pack the CLI (dist-server/)
+vp link          # optional: put `open-mobile` on your PATH
+
+open-mobile
 ```
 
-Values saved in the settings dialog take precedence over the `.env` defaults.
+```
+  OpenMobile is running
+
+  ➜  Web:       http://127.0.0.1:4173
+  ➜  Agent API: http://127.0.0.1:4173/api/agent/models
+  ➜  Press Ctrl+C to stop
+```
+
+Options:
+
+| Flag                           | Env                     | Default      | Description                                   |
+| ------------------------------ | ----------------------- | ------------ | --------------------------------------------- |
+| `-p, --port <port>`            | `PORT`                  | `4173`       | Port to listen on (auto-increments when busy) |
+| `--host <host>`                | `HOST`                  | `127.0.0.1`  | Host to bind                                  |
+| `--dist <dir>`                 | `OPEN_MOBILE_DIST`      | `./dist`     | Directory with the built web app              |
+| `--no-open`                    | `OPEN_MOBILE_NO_OPEN=1` | open browser | Do not launch the browser                     |
+| `-h, --help` / `-v, --version` |                         |              | Show help / version                           |
+
+`vp run serve` runs the same CLI straight from source (`server/cli.ts`) without packing. `vp preview` also mounts the agent API for smoke tests.
+
+WebUSB needs a secure context, so keep using `http://localhost` / `http://127.0.0.1` or put an HTTPS proxy in front of the server.
+
+## AI agent (Pi SDK)
+
+The chat engine is [`@earendil-works/pi-coding-agent`](https://www.npmjs.com/package/@earendil-works/pi-coding-agent):
+
+- `server/cli.ts` + `server/cli-args.ts` + `server/app.ts` — the `open-mobile` CLI and its HTTP server
+- `server/pi-runtime.ts` — `AuthStorage` + `ModelRegistry` credentials and model discovery
+- `server/agent-runs.ts` — one in-memory Pi `AgentSession` per browser conversation (SSE run stream)
+- `server/phone-tools.ts` — Pi custom tools (`tap`, `swipe`, `typeText`, `screenshot`, …) that forward the call to the page and wait for the result
+- `src/agent/providers/pi.ts` — browser provider: reads the SSE stream, executes tools with WebUSB, posts results back
+
+Credentials come from `~/.pi` (pi's own `auth.json`) or the server environment:
+
+```bash
+OPENMOBILE_AI_API_KEY=sk-...          # OpenAI-compatible
+OPENMOBILE_DEEPSEEK_API_KEY=sk-...    # DeepSeek
+ANTHROPIC_API_KEY=sk-ant-...          # Anthropic
+```
+
+The settings button in the sidebar footer only picks the model: a searchable list fed by `GET /api/agent/models` (every `provider/model` that pi has credentials for, e.g. `openai/gpt-4.1-mini`, `deepseek/deepseek-chat`). The selected model is stored in `localStorage`; `VITE_AGENT_MODEL` in `.env` acts as the build-time default.
 
 ## Quality Gates
 

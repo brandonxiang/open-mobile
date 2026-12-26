@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom';
 
-if (!window.matchMedia) {
+// Server-side suites run in the `node` environment: skip the DOM shims there.
+if (typeof window !== 'undefined' && !window.matchMedia) {
   window.matchMedia = () => ({
     matches: false,
     media: '',

@@ -1,10 +1,20 @@
 {
   "name": "openmobile",
   "version": "1.0.0",
+  "bin": {
+    "open-mobile": "./bin/open-mobile.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "dist-server"
+  ],
+  "type": "module",
   "scripts": {
     "dev": "vp dev",
-    "start": "vp dev",
-    "build": "vp build",
+    "start": "vpx server/cli.ts",
+    "build": "vp build && vp pack server/cli.ts --out-dir dist-server --clean",
+    "serve": "vpx server/cli.ts",
     "prepare": "vp config",
     "postinstall": "fetch-scrcpy-server 3.3.3",
     "check": "vp check",
@@ -17,6 +27,8 @@
   "dependencies": {
     "@ant-design/icons": "^6.2.3",
     "@ant-design/x": "^2.7.0",
+    "@earendil-works/pi-coding-agent": "^0.76.0",
+    "@sinclair/typebox": "^0.34.52",
     "@yume-chan/adb": "^2.6.0",
     "@yume-chan/adb-credential-web": "^2.1.0",
     "@yume-chan/adb-daemon-webusb": "^2.3.2",

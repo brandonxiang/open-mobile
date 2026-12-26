@@ -7,11 +7,17 @@ import type { AgentProvider } from '@/agent/runtime';
 
 export interface UseAgentRunOptions {
   provider: AgentProvider;
+  conversationId?: string;
   executeTool: (toolCall: PhoneToolCall) => Promise<AgentToolResult>;
   getObservation?: () => Promise<AgentObservation | undefined> | AgentObservation | undefined;
 }
 
-export function useAgentRun({ provider, executeTool, getObservation }: UseAgentRunOptions) {
+export function useAgentRun({
+  provider,
+  conversationId,
+  executeTool,
+  getObservation,
+}: UseAgentRunOptions) {
   const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [status, setStatus] = useState<AgentRunStatus>('idle');
   const activeRunRef = useRef<ReturnType<typeof createAgentRun> | undefined>(undefined);
@@ -39,6 +45,7 @@ export function useAgentRun({ provider, executeTool, getObservation }: UseAgentR
       const run = createAgentRun({
         userMessage: trimmed,
         provider,
+        conversationId,
         executeTool,
         getObservation,
       });
@@ -54,7 +61,7 @@ export function useAgentRun({ provider, executeTool, getObservation }: UseAgentR
         setMessages((current) => [...current, event.message]);
       }
     },
-    [executeTool, getObservation, provider],
+    [conversationId, executeTool, getObservation, provider],
   );
 
   const cancel = useCallback(() => {

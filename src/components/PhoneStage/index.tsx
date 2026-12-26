@@ -2,8 +2,6 @@ import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import {
   CheckCircleFilled,
   CloudSyncOutlined,
-  MenuFoldOutlined,
-  MenuUnfoldOutlined,
   MobileOutlined,
   PlayCircleOutlined,
   StopOutlined,
@@ -40,10 +38,8 @@ export interface PhoneStageProps {
   checks: CastStatusCheck[];
   connectedLabel: string;
   deviceInfo: AndroidCastDeviceInfo | undefined;
-  isCastSideCollapsed: boolean;
   isConnecting: boolean;
   onCastToggle: () => void;
-  onCastSideCollapsedChange: (collapsed: boolean) => void;
   onClearCastError: () => void;
   onPointer: (event: ReactPointerEvent<HTMLCanvasElement>) => void;
   phase: AndroidCastPhase;
@@ -60,10 +56,8 @@ export function PhoneStage({
   checks,
   connectedLabel,
   deviceInfo,
-  isCastSideCollapsed,
   isConnecting,
   onCastToggle,
-  onCastSideCollapsedChange,
   onClearCastError,
   onPointer,
   phase,
@@ -71,17 +65,58 @@ export function PhoneStage({
   serverLogs,
   session,
   support,
+  videoSize,
 }: PhoneStageProps) {
   const castActionLabel = session ? 'Disconnect Android' : 'Connect Android';
+  const deviceTitle = deviceInfo?.androidVersion
+    ? `${connectedLabel} · Android ${deviceInfo.androidVersion}`
+    : connectedLabel;
 
   return (
     <section className="target-pane" aria-label="Connected phone browser projection">
-      <div className="target-actions">
-        <Tag icon={<CloudSyncOutlined />} color={session ? 'success' : 'default'}>
-          {phaseCopy[phase]}
-        </Tag>
+      <header className="target-bar">
+        <Tooltip
+          title={
+            <div className="bar-tooltip">
+              <span>{phaseDetail}</span>
+              {serverLogs.slice(0, 4).map((line, index) => (
+                <span key={`${index}-${line}`}>{line}</span>
+              ))}
+            </div>
+          }
+        >
+          <Tag
+            className="bar-status"
+            icon={<CloudSyncOutlined />}
+            color={session ? 'success' : 'default'}
+          >
+            {phaseCopy[phase]}
+          </Tag>
+        </Tooltip>
+
+        <span className="bar-device" title={deviceTitle}>
+          <MobileOutlined />
+          <strong>{connectedLabel}</strong>
+          {deviceInfo?.androidVersion ? <em>Android {deviceInfo.androidVersion}</em> : null}
+        </span>
+
+        <span className="bar-checks">
+          {checks.map((item) => (
+            <Tooltip key={item.label} title={`${item.label}: ${item.value}`}>
+              <span
+                className={`bar-check${item.ok ? ' is-ok' : ' is-warn'}`}
+                aria-label={`${item.label}: ${item.value}`}
+              >
+                <CheckCircleFilled />
+              </span>
+            </Tooltip>
+          ))}
+        </span>
+
         <Button
+          className="bar-action"
           aria-label={castActionLabel}
+          size="small"
           type={session ? 'default' : 'primary'}
           danger={Boolean(session)}
           icon={session ? <StopOutlined /> : <PlayCircleOutlined />}
@@ -91,7 +126,7 @@ export function PhoneStage({
         >
           {castActionLabel}
         </Button>
-      </div>
+      </header>
 
       {castError && (
         <Alert
@@ -105,90 +140,35 @@ export function PhoneStage({
         />
       )}
 
-      <div className={`cast-board${isCastSideCollapsed ? ' is-side-collapsed' : ''}`}>
-        <div className="phone-stage">
-          <div className="phone-frame" aria-label="Projected mobile screen preview">
-            <div className="phone-top">
-              <span>
-                {deviceInfo?.androidVersion ? `Android ${deviceInfo.androidVersion}` : 'Android'}
-              </span>
-              <span className="camera-pill" />
-              <span>USB</span>
-            </div>
+      <div className="phone-stage">
+        <div className="phone-frame" aria-label="Projected mobile screen preview">
+          <div className="phone-top">
+            <span>
+              {deviceInfo?.androidVersion ? `Android ${deviceInfo.androidVersion}` : 'Android'}
+            </span>
+            <span className="camera-pill" />
+            <span>{videoSize ? `${videoSize.width}x${videoSize.height}` : 'USB'}</span>
+          </div>
 
-            <div className="mobile-screen">
-              <canvas
-                ref={canvasRef}
-                className="cast-canvas"
-                aria-label="Android live screen"
-                onPointerCancel={onPointer}
-                onPointerDown={onPointer}
-                onPointerMove={onPointer}
-                onPointerUp={onPointer}
-              />
-              {!session && (
-                <div className="cast-placeholder">
-                  <MobileOutlined />
-                  <strong>{phaseCopy[phase]}</strong>
-                  <p>开启 USB 调试后点击连接，手机画面会直接填满这里。</p>
-                </div>
-              )}
-            </div>
+          <div className="mobile-screen">
+            <canvas
+              ref={canvasRef}
+              className="cast-canvas"
+              aria-label="Android live screen"
+              onPointerCancel={onPointer}
+              onPointerDown={onPointer}
+              onPointerMove={onPointer}
+              onPointerUp={onPointer}
+            />
+            {!session && (
+              <div className="cast-placeholder">
+                <MobileOutlined />
+                <strong>{phaseCopy[phase]}</strong>
+                <p>开启 USB 调试后点击连接，手机画面会直接填满这里。</p>
+              </div>
+            )}
           </div>
         </div>
-
-        <aside
-          className={`cast-side-panel${isCastSideCollapsed ? ' is-collapsed' : ''}`}
-          aria-label="Android cast status"
-        >
-          <div className="side-panel-head">
-            {!isCastSideCollapsed && <span className="side-panel-title">Info</span>}
-            <Tooltip title={isCastSideCollapsed ? '展开信息栏' : '折叠信息栏'}>
-              <button
-                type="button"
-                className="side-panel-toggle"
-                aria-expanded={!isCastSideCollapsed}
-                aria-label={isCastSideCollapsed ? '展开手机信息栏' : '折叠手机信息栏'}
-                onClick={() => onCastSideCollapsedChange(!isCastSideCollapsed)}
-              >
-                {isCastSideCollapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-              </button>
-            </Tooltip>
-          </div>
-
-          <div className="side-panel-content" hidden={isCastSideCollapsed}>
-            <div className="meta-device">
-              <MobileOutlined />
-              <div>
-                <span>{connectedLabel}</span>
-                <strong>
-                  {deviceInfo?.androidVersion
-                    ? `Android ${deviceInfo.androidVersion}`
-                    : phaseCopy[phase]}
-                </strong>
-              </div>
-            </div>
-
-            <div className="meta-checks">
-              <span className="meta-label">Status</span>
-              <div className="status-chip-list">
-                {checks.map((item) => (
-                  <span className="status-chip" key={item.label}>
-                    <CheckCircleFilled className={item.ok ? 'ok' : 'warn'} />
-                    <span>{item.label}</span>
-                    <strong>{item.value}</strong>
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div className="meta-log">
-              <CloudSyncOutlined />
-              <span>{phaseDetail}</span>
-              <strong>{serverLogs[0] ?? 'scrcpy 日志待命'}</strong>
-            </div>
-          </div>
-        </aside>
       </div>
     </section>
   );

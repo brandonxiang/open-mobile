@@ -92,9 +92,10 @@ function buildSuggestionItems(prompts: PromptTemplate[], filterText: string): Su
   if (!filterText) return allItems;
 
   const lower = filterText.toLowerCase();
-  return allItems.filter(
-    (item) => item.label?.toString().toLowerCase().includes(lower) || item.value.includes(lower),
-  );
+  return allItems.filter((item) => {
+    const label = typeof item.label === 'string' ? item.label : '';
+    return label.toLowerCase().includes(lower) || item.value.includes(lower);
+  });
 }
 
 function resolveAction(value: string) {

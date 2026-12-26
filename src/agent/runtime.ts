@@ -27,6 +27,8 @@ export interface AgentProviderContext {
   userMessage: string;
   signal: AbortSignal;
   observation?: AgentObservation;
+  /** Browser conversation key; lets the Pi sidecar keep one session per conversation. */
+  conversationId?: string;
   /** Runs a phone tool call in the page. Used by providers that own the tool loop. */
   executeTool: (toolCall: PhoneToolCall) => Promise<AgentToolResult>;
   /** Captures a fresh observation between tool calls. */
@@ -63,6 +65,7 @@ export type AgentRunEvent =
 export interface CreateAgentRunOptions {
   userMessage: string;
   provider: AgentProvider;
+  conversationId?: string;
   executeTool: (toolCall: PhoneToolCall) => Promise<AgentToolResult>;
   getObservation?: () => Promise<AgentObservation | undefined> | AgentObservation | undefined;
 }
@@ -84,7 +87,7 @@ export function createAgentRun(options: CreateAgentRunOptions): AgentRun {
 }
 
 async function* streamAgentRun(
-  { userMessage, provider, executeTool, getObservation }: CreateAgentRunOptions,
+  { userMessage, provider, executeTool, getObservation, conversationId }: CreateAgentRunOptions,
   signal: AbortSignal,
 ): AsyncGenerator<AgentRunEvent> {
   const runId = crypto.randomUUID();
@@ -105,6 +108,7 @@ async function* streamAgentRun(
       userMessage,
       signal,
       observation: initialObservation,
+      conversationId,
       executeTool,
       getObservation,
     })) {
@@ -169,7 +173,7 @@ async function* streamAgentRun(
     }
 
     yield { type: 'status', status: 'completed' };
-  } catch (_error) {
+  } catch {
     yield { type: 'status', status: 'failed' };
   }
 }

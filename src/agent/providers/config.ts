@@ -1,21 +1,16 @@
-export type AgentProviderKind = 'openai';
+export type AgentProviderKind = 'pi';
 
 export interface AgentProviderConfig {
   kind: AgentProviderKind;
-  /** OpenAI-compatible API base URL, for example `https://api.openai.com/v1`. */
-  baseUrl: string;
+  /** `provider/model`, for example `openai/gpt-4.1-mini` or `deepseek/deepseek-chat`. */
   model: string;
-  apiKey: string;
 }
 
-export const DEFAULT_AGENT_BASE_URL = 'https://api.openai.com/v1';
-export const DEFAULT_AGENT_MODEL = 'gpt-4.1-mini';
+export const DEFAULT_AGENT_MODEL = 'openai/gpt-4.1-mini';
 
 export const DEFAULT_AGENT_PROVIDER_CONFIG: AgentProviderConfig = {
-  kind: 'openai',
-  baseUrl: DEFAULT_AGENT_BASE_URL,
+  kind: 'pi',
   model: DEFAULT_AGENT_MODEL,
-  apiKey: '',
 };
 
 export function getDefaultAgentProviderModel(_kind: AgentProviderKind) {
@@ -45,21 +40,11 @@ export function saveAgentProviderConfig(config: AgentProviderConfig) {
 
 export function normalizeAgentProviderConfig(value: unknown): AgentProviderConfig {
   const config = value && typeof value === 'object' ? (value as Partial<AgentProviderConfig>) : {};
-  const envDefaults = readEnvDefaults();
 
   return {
-    kind: 'openai',
-    baseUrl: normalizeBaseUrl(
-      readString(config.baseUrl) ?? envDefaults.baseUrl ?? DEFAULT_AGENT_BASE_URL,
-    ),
-    model: readString(config.model) ?? envDefaults.model ?? DEFAULT_AGENT_MODEL,
-    apiKey: readString(config.apiKey) ?? envDefaults.apiKey ?? '',
+    kind: 'pi',
+    model: readString(config.model) ?? readEnvDefaults().model ?? DEFAULT_AGENT_MODEL,
   };
-}
-
-function normalizeBaseUrl(value: string) {
-  const trimmed = value.trim().replace(/\/+$/, '');
-  return trimmed.length > 0 ? trimmed : DEFAULT_AGENT_BASE_URL;
 }
 
 function readString(value: unknown) {
@@ -68,13 +53,11 @@ function readString(value: unknown) {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-/** `VITE_AGENT_*` variables are baked in at build time and act as defaults. */
+/** `VITE_AGENT_MODEL` is baked in at build time and acts as the default model. */
 function readEnvDefaults() {
   const env = (import.meta.env || {}) as unknown as Record<string, string | undefined>;
 
   return {
-    baseUrl: readString(env.VITE_AGENT_BASE_URL),
     model: readString(env.VITE_AGENT_MODEL),
-    apiKey: readString(env.VITE_AGENT_API_KEY),
   };
 }

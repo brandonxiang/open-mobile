@@ -1,9 +1,11 @@
 /* eslint-disable no-undef */
 import path, { dirname } from 'path';
 import { defineConfig, loadEnv } from 'vite-plus';
+import type { Plugin } from 'vite-plus';
 import react from '@vitejs/plugin-react';
 import { createHtmlPlugin } from 'vite-plugin-html';
 import { fileURLToPath } from 'url';
+import { createAgentMiddleware } from './server/routes';
 
 // https://vitejs.dev/config/
 const mode = process.env.NODE_ENV ?? 'development';
@@ -11,6 +13,19 @@ const isDev = mode === 'development';
 const viteEnv = loadEnv('', process.cwd());
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+
+/** Serves the Pi agent API from the dev and preview servers (same handler as `server/index.ts`). */
+function agentServerPlugin(): Plugin {
+  return {
+    name: 'openmobile-agent-server',
+    configureServer(server) {
+      server.middlewares.use(createAgentMiddleware());
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(createAgentMiddleware());
+    },
+  };
+}
 
 export default defineConfig({
   test: {
@@ -22,7 +37,7 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
-    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    include: ['src/**/*.{test,spec}.{ts,tsx}', 'server/**/*.{test,spec}.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
@@ -99,5 +114,6 @@ export default defineConfig({
     createHtmlPlugin({
       minify: true,
     }),
+    agentServerPlugin(),
   ],
 });

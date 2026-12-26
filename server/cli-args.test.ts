@@ -1,0 +1,44 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vite-plus/test';
+import { DEFAULT_HOST, DEFAULT_PORT, parseCliArgs } from './cli-args';
+
+describe('cli args', () => {
+  it('uses defaults', () => {
+    expect(parseCliArgs([], {})).toEqual({
+      port: DEFAULT_PORT,
+      host: DEFAULT_HOST,
+      open: true,
+      help: false,
+      version: false,
+      distDir: undefined,
+    });
+  });
+
+  it('reads flags and env fallbacks', () => {
+    expect(
+      parseCliArgs(['--port', '5200', '--host=0.0.0.0', '--no-open', '--dist', './out'], {}),
+    ).toEqual({
+      port: 5200,
+      host: '0.0.0.0',
+      open: false,
+      help: false,
+      version: false,
+      distDir: './out',
+    });
+
+    expect(
+      parseCliArgs(['-p', '4300'], { PORT: '4173', HOST: 'localhost', OPEN_MOBILE_NO_OPEN: '1' }),
+    ).toMatchObject({ port: 4300, host: 'localhost', open: false });
+  });
+
+  it('supports help and version', () => {
+    expect(parseCliArgs(['--help'], {})).toMatchObject({ help: true });
+    expect(parseCliArgs(['-v'], {})).toMatchObject({ version: true });
+  });
+
+  it('rejects bad input', () => {
+    expect(() => parseCliArgs(['--port', 'abc'], {})).toThrow('Invalid port');
+    expect(() => parseCliArgs(['--port'], {})).toThrow('--port requires a value');
+    expect(() => parseCliArgs(['--nope'], {})).toThrow('Unknown option');
+  });
+});
