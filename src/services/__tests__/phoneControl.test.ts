@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
-import type { AndroidCastSession } from './androidCast';
-import { createPhoneControlSession, executePhoneToolCall } from './phoneControl';
+import type { AndroidCastSession } from '../androidCast';
+import { createPhoneControlSession, executePhoneToolCall } from '../phoneControl';
 
 function createTarget() {
   return {

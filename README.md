@@ -54,7 +54,7 @@ WebUSB needs a secure context, so keep using `http://localhost` / `http://127.0.
 
 The chat engine is [`@earendil-works/pi-coding-agent`](https://www.npmjs.com/package/@earendil-works/pi-coding-agent):
 
-- `server/cli.ts` + `server/cli-args.ts` + `server/app.ts` — the `open-mobile` CLI and its HTTP server
+- `server/cli.ts` + `server/cli-args.ts` + `server/http-server.ts` — the `open-mobile` CLI and its HTTP server
 - `server/pi-runtime.ts` — `AuthStorage` + `ModelRegistry` credentials and model discovery
 - `server/agent-runs.ts` — one in-memory Pi `AgentSession` per browser conversation (SSE run stream)
 - `server/phone-tools.ts` — Pi custom tools (`tap`, `swipe`, `typeText`, `screenshot`, …) that forward the call to the page and wait for the result

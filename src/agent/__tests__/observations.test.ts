@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
-import { captureAgentObservation } from './observations';
+import { captureAgentObservation } from '../observations';
 
 function createCanvas(toDataURL: () => string): HTMLCanvasElement {
   return {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
-import type { AgentMessage, AgentRunStatus } from './types';
-import { phoneToolNames, validatePhoneToolCall } from './tools';
+import type { AgentMessage, AgentRunStatus } from '../types';
+import { phoneToolNames, validatePhoneToolCall } from '../tools';
 
 describe('agent tool contracts', () => {
   it('accepts representative phone tool payloads', () => {

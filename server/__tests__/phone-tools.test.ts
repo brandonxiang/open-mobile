@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vite-plus/test';
-import { createPhoneTools } from './phone-tools';
+import { createPhoneTools } from '../phone-tools';
 
 const dummyContext = {} as never;
 

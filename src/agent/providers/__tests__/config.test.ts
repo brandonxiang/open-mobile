@@ -3,7 +3,7 @@ import {
   DEFAULT_AGENT_MODEL,
   getDefaultAgentProviderModel,
   normalizeAgentProviderConfig,
-} from './config';
+} from '../config';
 
 describe('agent provider config', () => {
   it('keeps the user-provided model', () => {

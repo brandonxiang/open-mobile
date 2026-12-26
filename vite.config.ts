@@ -1,6 +1,6 @@
 /* eslint-disable no-undef */
 import path, { dirname } from 'path';
-import { defineConfig, loadEnv } from 'vite-plus';
+import { defineConfig } from 'vite-plus';
 import type { Plugin } from 'vite-plus';
 import react from '@vitejs/plugin-react';
 import { createHtmlPlugin } from 'vite-plugin-html';
@@ -9,8 +9,6 @@ import { createAgentMiddleware } from './server/routes';
 
 // https://vitejs.dev/config/
 const mode = process.env.NODE_ENV ?? 'development';
-const isDev = mode === 'development';
-const viteEnv = loadEnv('', process.cwd());
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
@@ -37,19 +35,16 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
-    include: ['src/**/*.{test,spec}.{ts,tsx}', 'server/**/*.{test,spec}.ts'],
+    include: [
+      'src/**/*.{test,spec}.{ts,tsx}',
+      'server/**/*.{test,spec}.ts',
+      '__tests__/**/*.{test,spec}.{ts,tsx}',
+    ],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
       include: ['src/**/*.{ts,tsx}'],
-      exclude: [
-        'src/**/*.d.ts',
-        'src/**/*.env.*',
-        'src/test/**',
-        'src/pages/**',
-        'src/layouts/**',
-        'src/router/**',
-      ],
+      exclude: ['src/**/*.d.ts', 'src/**/__tests__/**', 'src/test/**'],
     },
   },
   base: './',
@@ -70,10 +65,6 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src'),
     },
-  },
-  define: {
-    'process.env.APP_ENV': JSON.stringify(viteEnv.VITE_APP_ENV),
-    'process.env.__DEV__': isDev,
   },
   optimizeDeps: {
     exclude: [

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vite-plus/test';
-import { AgentConversation } from './index';
+import { AgentConversation } from '../index';
 
 const baseProps = {
   onSubmit: vi.fn(),

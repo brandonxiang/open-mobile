@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { createMockAgentProvider } from './providers/mock';
-import { createAgentRun } from './runtime';
+import { createMockAgentProvider } from './mockProvider';
+import { createAgentRun } from '../runtime';
 
 async function collectEvents(run: ReturnType<typeof createAgentRun>) {
   const events = [];

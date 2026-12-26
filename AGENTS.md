@@ -39,6 +39,17 @@ release. Add a tool name to select part of the graph. For example, run
 
 <!--VITE PLUS END-->
 
+## Tests
+
+Unit tests live in a `__tests__` folder next to the code they cover and keep the source file name:
+
+- `src/agent/runtime.ts` → `src/agent/__tests__/runtime.test.ts`
+- `src/components/PhoneStage/index.tsx` → `src/components/PhoneStage/__tests__/index.test.tsx`
+- `server/http-server.ts` → `server/__tests__/http-server.test.ts`
+- `vite.config.ts` → `__tests__/viteConfig.test.ts` (root-level, for files outside `src/` / `server/`)
+
+Import the module under test with a relative path (`../runtime`) and shared code with the `@/` alias. Never put `*.test.ts` / `*.test.tsx` files directly beside source files. `src/test/` only holds global test setup (`setup.ts`) and its type declarations. Suites that need Node (server code) start with `// @vitest-environment node`.
+
 ## Agent skills
 
 ### Issue tracker

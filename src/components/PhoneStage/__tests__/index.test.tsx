@@ -1,7 +1,7 @@
 import { createRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vite-plus/test';
-import { PhoneStage } from './index';
+import { PhoneStage } from '../index';
 
 describe('components/PhoneStage', () => {
   it('renders the compact status bar and connect action', () => {

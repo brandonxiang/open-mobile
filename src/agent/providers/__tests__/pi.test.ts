@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
-import type { AgentProviderContext, AgentProviderEvent } from '../runtime';
-import type { AgentProviderConfig } from './config';
-import { createPiAgentProvider } from './pi';
+import type { AgentProviderContext, AgentProviderEvent } from '../../runtime';
+import type { AgentProviderConfig } from '../config';
+import { createPiAgentProvider } from '../pi';
 
 const config: AgentProviderConfig = {
   kind: 'pi',

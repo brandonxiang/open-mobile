@@ -6,7 +6,7 @@ import {
   formatPackageLine,
   getAndroidCastSupport,
   mapPointerToVideo,
-} from './androidCast';
+} from '../androidCast';
 
 describe('androidCast', () => {
   it('maps pointer coordinates into video space and clamps edges', () => {

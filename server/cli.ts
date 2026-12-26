@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createOpenMobileServer } from './app';
+import { createOpenMobileServer } from './http-server';
 import { CLI_USAGE, DEFAULT_PORT, parseCliArgs } from './cli-args';
 
 const MAX_PORT_ATTEMPTS = 10;
