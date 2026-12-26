@@ -1,61 +1,44 @@
 # OpenMob
 
-Website: [openmob.brandonxiang.top](https://openmob.brandonxiang.top/)
+[Website](https://openmob.brandonxiang.top/) · [npm](https://www.npmjs.com/package/openmob)
 
-OpenMob is a React + Vite+ web app for casting an Android device over USB into a browser-style review surface. The local Node sidecar owns the device: it drives `adb` directly and bootstraps `scrcpy`, forwarding the H.264 stream to the page over `/api/device/stream`. The page only decodes the stream with WebCodecs and forwards touch input. The same sidecar runs the AI agent loop with the Pi SDK.
+Cast an Android phone over USB into the browser, then let an AI agent operate it with your approval. A local Node sidecar drives `adb` and `scrcpy`, streams H.264 to the page over WebCodecs, and runs the agent loop with the Pi SDK.
 
 ## Requirements
 
 - Android phone with USB debugging enabled, connected to the machine running the server
-- `adb` (Android platform-tools) available on `PATH`
+- `adb` (Android platform-tools) on `PATH`
 - Chromium-based browser (WebCodecs)
-- Node.js 20+ (runs the `openmob` CLI / Pi agent sidecar) and the Vite+ `vp` CLI
+- Node.js 20+
 
-## Development
+## Install
 
 ```bash
-vp install
-vp dev
+npm install -g openmob
+openmob
 ```
 
-`vp dev` serves the page, the device API (`/api/device/*`) and the agent API (`/api/agent/*`) through Vite middleware, so one command is enough during development. Open the Vite URL (a secure context is required for WebCodecs: `http://localhost` works, other hosts need HTTPS), pick the connected phone in the top bar (a dropdown appears when several devices are attached), then click `Connect Android`.
+Or run from source:
+
+```bash
+git clone https://github.com/brandonxiang/openmob.git
+cd openmob
+vp install
+vp run build
+vp link          # optional: put `openmob` on your PATH
+openmob
+```
+
+WebCodecs requires a secure context: use `http://localhost` / `http://127.0.0.1`, or put an HTTPS proxy in front of the server. Pick the connected phone in the top bar, then click `Connect Android`.
 
 ## CLI
 
-`openmob` is the product entry point: it starts the local server (built web app + Pi agent API) and opens the browser.
-
-```bash
-npm install -g openmob   # install the published CLI
-```
-
-```bash
-vp run build     # build the web app (dist/) and pack the CLI (dist-server/)
-vp link          # optional: put `openmob` on your PATH
-
-openmob            # start the server (default command)
-openmob doctor     # check the local environment
-openmob update     # upgrade to the latest version
-openmob help       # show help
-```
-
-```
-  OpenMob is running
-
-  ➜  Web:       http://127.0.0.1:4173
-  ➜  Agent API: http://127.0.0.1:4173/api/agent/models
-  ➜  Press Ctrl+C to stop
-```
-
-Commands:
-
-| Command                    | Description                                                                                   |
-| -------------------------- | --------------------------------------------------------------------------------------------- |
-| `openmob`, `openmob serve` | Start the local server (default)                                                              |
-| `openmob doctor`           | Report Node.js version, web build, Pi models, ADB/devices, port availability and update state |
-| `openmob update`           | Upgrade to the latest version (`git pull` in a checkout, package-manager install otherwise)   |
-| `openmob help`             | Show usage                                                                                    |
-
-Options:
+| Command                    | Description                                                                         |
+| -------------------------- | ----------------------------------------------------------------------------------- |
+| `openmob`, `openmob serve` | Start the local server (default) and open the browser                               |
+| `openmob doctor`           | Check Node.js, web build, Pi models, ADB devices, port and update state             |
+| `openmob update`           | Upgrade to the latest version (`git pull` in a checkout, package manager otherwise) |
+| `openmob help`             | Show usage                                                                          |
 
 | Flag                           | Env                 | Default      | Description                                   |
 | ------------------------------ | ------------------- | ------------ | --------------------------------------------- |
@@ -65,43 +48,44 @@ Options:
 | `--no-open`                    | `OPENMOB_NO_OPEN=1` | open browser | Do not launch the browser                     |
 | `-h, --help` / `-v, --version` |                     |              | Show help / version                           |
 
-### Latest version
+### Update checks
 
-- In a git checkout, `doctor` / `update` compare against the upstream branch (`git fetch` + `origin/<branch>` `package.json`, plus how many commits you are behind). Serving the app also prints a one-line notice when a newer version or new commits are available.
-- Set `OPENMOB_REGISTRY` (e.g. `https://registry.npmjs.org`) to check and install from an npm registry instead — npm is never queried implicitly (set this to opt in).
-- Set `OPENMOB_NO_UPDATE_CHECK=1` to disable the startup notice.
+In a git checkout, `doctor` and `update` compare against the upstream branch (`git fetch`, then `origin/<branch>` `package.json` and the number of commits behind). Serving the app prints a one-line notice when a newer version or new commits exist.
 
-`vp run serve` runs the same CLI straight from source (`server/cli.ts`) without packing. `vp preview` also mounts the agent API for smoke tests.
+Set `OPENMOB_REGISTRY` (for example `https://registry.npmjs.org`) to check and install from an npm registry instead. npm is never queried implicitly. Set `OPENMOB_NO_UPDATE_CHECK=1` to disable the startup notice.
 
-WebCodecs needs a secure context, so keep using `http://localhost` / `http://127.0.0.1` or put an HTTPS proxy in front of the server.
+## AI agent
 
-## AI agent (Pi SDK)
-
-The chat engine is [`@earendil-works/pi-coding-agent`](https://www.npmjs.com/package/@earendil-works/pi-coding-agent):
-
-- `server/cli.ts` + `server/cli-args.ts` + `server/http-server.ts` — the `openmob` CLI and its HTTP server
-- `server/pi-runtime.ts` — `AuthStorage` + `ModelRegistry` credentials and model discovery
-- `server/adb.ts` — thin `adb` CLI wrapper (devices, shell, exec-out, push, forward)
-- `server/scrcpy.ts` + `server/device-routes.ts` — scrcpy bootstrap over `adb forward` and the `/api/device/*` endpoints (device list, framed video stream, control writes, shell)
-- `server/agent-runs.ts` — one Pi `AgentSession` per browser conversation (SSE run stream)
-- `server/agent-history.ts` — persists each conversation's pi session under `~/.openmob/sessions/` and rebuilds UI history via `GET /api/agent/history?conversationId=`
-- `server/phone-tools.ts` — Pi custom tools (`ui`, `screenshot`, `tap`, `swipe`, `type`, `key`, `app`, `adbShell`) executed on the server through `adb`, with risk classification and per-run approval (`always-ask` / `auto-safe` / `full-approve`)
-- `server/ui-tree.ts` + `server/device-context.ts` + `server/app-launcher.ts` — control-tree parsing, device state injection, app launch/listing
-- `src/agent/providers/pi.ts` — browser provider: reads the SSE stream (thinking deltas, text deltas, tool steps, approval requests) and posts approval decisions back
-
-Model calls run with thinking enabled (`medium`). The page only renders the final answer; thinking and tool steps live in a collapsed “思考与操作” block per reply, and mutating actions ask for confirmation according to the approval mode in settings.
-
-Credentials come from `~/.pi` (pi's own `auth.json`) or the server environment:
+The chat engine is [`@earendil-works/pi-coding-agent`](https://www.npmjs.com/package/@earendil-works/pi-coding-agent). Credentials come from `~/.pi/auth.json` or the server environment:
 
 ```bash
 OPENMOB_AI_API_KEY=sk-...          # OpenAI-compatible
 OPENMOB_DEEPSEEK_API_KEY=sk-...    # DeepSeek
-ANTHROPIC_API_KEY=sk-ant-...          # Anthropic
+ANTHROPIC_API_KEY=sk-ant-...       # Anthropic
 ```
 
-The settings button in the sidebar footer only picks the model: a searchable list fed by `GET /api/agent/models` (every `provider/model` that pi has credentials for, e.g. `openai/gpt-4.1-mini`, `deepseek/deepseek-chat`). The selected model is stored in `localStorage`; `VITE_AGENT_MODEL` in `.env` acts as the build-time default.
+The settings button in the sidebar footer picks the model from `GET /api/agent/models` (every `provider/model` that pi has credentials for). The selection is stored in `localStorage`; `VITE_AGENT_MODEL` in `.env` sets the build-time default.
 
-## Quality Gates
+Agent tools run on the server through `adb` (`ui`, `screenshot`, `tap`, `swipe`, `type`, `key`, `app`, `adbShell`) with risk classification and approval modes (`always-ask`, `auto-safe`, `full-approve`). Conversations persist under `~/.openmob/sessions/` and are rebuilt in the UI through `GET /api/agent/history?conversationId=`.
+
+## Development
+
+```bash
+vp install
+vp dev
+```
+
+`vp dev` mounts the page, the device API (`/api/device/*`) and the agent API (`/api/agent/*`) through Vite middleware. `vp run serve` runs the CLI from source, and `vp preview` also mounts the agent API for smoke tests.
+
+Layout:
+
+- `server/cli.ts`, `server/cli-args.ts`, `server/http-server.ts`: CLI and HTTP server
+- `server/adb.ts`, `server/scrcpy.ts`, `server/device-routes.ts`: device transport and `/api/device/*` endpoints
+- `server/pi-runtime.ts`, `server/agent-runs.ts`, `server/agent-history.ts`: Pi credentials, per-conversation SSE runs, session history
+- `server/phone-tools.ts`, `server/ui-tree.ts`, `server/device-context.ts`, `server/app-launcher.ts`: agent tools, control-tree parsing, device state, app launch
+- `src/agent/providers/pi.ts`: browser-side SSE stream and approval handling
+
+## Quality gates
 
 ```bash
 vp check
