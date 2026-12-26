@@ -5,6 +5,7 @@ import { DEFAULT_HOST, DEFAULT_PORT, parseCliArgs } from '../cli-args';
 describe('cli args', () => {
   it('uses defaults', () => {
     expect(parseCliArgs([], {})).toEqual({
+      command: 'serve',
       port: DEFAULT_PORT,
       host: DEFAULT_HOST,
       open: true,
@@ -14,10 +15,18 @@ describe('cli args', () => {
     });
   });
 
+  it('reads commands', () => {
+    expect(parseCliArgs(['doctor'], {}).command).toBe('doctor');
+    expect(parseCliArgs(['update'], {}).command).toBe('update');
+    expect(parseCliArgs(['help'], {}).command).toBe('help');
+    expect(parseCliArgs(['serve', '--no-open'], {}).command).toBe('serve');
+  });
+
   it('reads flags and env fallbacks', () => {
     expect(
       parseCliArgs(['--port', '5200', '--host=0.0.0.0', '--no-open', '--dist', './out'], {}),
     ).toEqual({
+      command: 'serve',
       port: 5200,
       host: '0.0.0.0',
       open: false,
@@ -40,5 +49,6 @@ describe('cli args', () => {
     expect(() => parseCliArgs(['--port', 'abc'], {})).toThrow('Invalid port');
     expect(() => parseCliArgs(['--port'], {})).toThrow('--port requires a value');
     expect(() => parseCliArgs(['--nope'], {})).toThrow('Unknown option');
+    expect(() => parseCliArgs(['doctr'], {})).toThrow('Unknown command');
   });
 });

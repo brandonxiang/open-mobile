@@ -1,4 +1,7 @@
+export type CliCommand = 'serve' | 'help' | 'doctor' | 'update';
+
 export interface CliOptions {
+  command: CliCommand;
   port: number;
   host: string;
   open: boolean;
@@ -10,9 +13,23 @@ export interface CliOptions {
 export const DEFAULT_PORT = 4173;
 export const DEFAULT_HOST = '127.0.0.1';
 
-export const CLI_USAGE = `Usage: open-mobile [options]
+const COMMANDS: Record<string, CliCommand> = {
+  serve: 'serve',
+  start: 'serve',
+  help: 'help',
+  doctor: 'doctor',
+  update: 'update',
+};
+
+export const CLI_USAGE = `Usage: open-mobile [command] [options]
 
 Starts the local OpenMobile server: the web app plus the Pi agent API.
+
+Commands:
+  (none), serve       Start the local server (default)
+  doctor              Check the local environment and print a report
+  update              Upgrade open-mobile to the latest version
+  help                Show this help
 
 Options:
   -p, --port <port>   Port to listen on (default: ${DEFAULT_PORT}, env: PORT)
@@ -28,6 +45,7 @@ export function parseCliArgs(
   env: Record<string, string | undefined> = process.env,
 ): CliOptions {
   const options: CliOptions = {
+    command: 'serve',
     port: readPort(env.PORT) ?? DEFAULT_PORT,
     host: readString(env.HOST) ?? DEFAULT_HOST,
     open: env.OPEN_MOBILE_NO_OPEN !== '1',
@@ -84,6 +102,15 @@ export function parseCliArgs(
 
     if (arg.startsWith('--dist=')) {
       options.distDir = arg.slice('--dist='.length);
+      continue;
+    }
+
+    if (!arg.startsWith('-')) {
+      const command = COMMANDS[arg];
+      if (!command) {
+        throw new Error(`Unknown command: ${arg}`);
+      }
+      options.command = command;
       continue;
     }
 

@@ -5,6 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createOpenMobileServer } from './http-server';
 import { CLI_USAGE, DEFAULT_PORT, parseCliArgs } from './cli-args';
+import { formatDoctorReport, runDoctor } from './doctor';
+import { runUpdate } from './update';
+import { checkForUpdate, updateCheckDisabled } from './update-check';
 
 const MAX_PORT_ATTEMPTS = 10;
 
@@ -13,14 +16,15 @@ function projectRoot() {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 }
 
-function readVersion() {
+function readPackageInfo() {
   try {
     const pkg = JSON.parse(readFileSync(path.join(projectRoot(), 'package.json'), 'utf8')) as {
+      name?: string;
       version?: string;
     };
-    return pkg.version ?? '0.0.0';
+    return { name: pkg.name ?? 'openmobile', version: pkg.version ?? '0.0.0' };
   } catch {
-    return '0.0.0';
+    return { name: 'openmobile', version: '0.0.0' };
   }
 }
 
@@ -80,17 +84,49 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
     return;
   }
 
-  if (options.help) {
+  const { name, version } = readPackageInfo();
+
+  if (options.help || options.command === 'help') {
     console.log(CLI_USAGE);
     return;
   }
 
   if (options.version) {
-    console.log(readVersion());
+    console.log(version);
     return;
   }
 
   const distDir = path.resolve(options.distDir ?? path.join(projectRoot(), 'dist'));
+
+  if (options.command === 'doctor') {
+    const report = await runDoctor({
+      distDir,
+      host: options.host,
+      port: options.port,
+      currentVersion: version,
+      packageName: name,
+      rootDir: projectRoot(),
+    });
+    console.log(formatDoctorReport(report));
+    if (!report.ok) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (options.command === 'update') {
+    const outcome = await runUpdate({
+      packageName: name,
+      currentVersion: version,
+      rootDir: projectRoot(),
+    });
+    console.log(outcome.message);
+    if (outcome.status === 'failed') {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
   if (!existsSync(path.join(distDir, 'index.html'))) {
     console.error(`open-mobile: ${path.join(distDir, 'index.html')} not found.`);
     console.error('Build the web app first: vp build');
@@ -127,6 +163,22 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
 
   if (options.open) {
     openBrowser(url);
+  }
+
+  if (!updateCheckDisabled()) {
+    void checkForUpdate({
+      packageName: name,
+      currentVersion: version,
+      rootDir: projectRoot(),
+    }).then((result) => {
+      if (!result.updateAvailable) return;
+
+      const detail = result.latest
+        ? `有新版本 v${result.latest}`
+        : `落后上游 ${result.behind} 个提交`;
+      console.log(`  ⬆  ${detail}（当前 v${result.current}），运行 open-mobile update 升级`);
+      console.log('');
+    });
   }
 
   let closing = false;
