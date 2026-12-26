@@ -1,10 +1,10 @@
 {
   "name": "openmob",
   "version": "1.0.1",
-  "homepage": "https://github.com/brandonxiang/open-mobile#readme",
+  "homepage": "https://github.com/brandonxiang/openmob#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/brandonxiang/open-mobile.git"
+    "url": "git+https://github.com/brandonxiang/openmob.git"
   },
   "bin": {
     "openmob": "./bin/openmob.mjs"
