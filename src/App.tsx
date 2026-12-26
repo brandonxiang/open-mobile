@@ -7,9 +7,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DeleteOutlined,
   EditOutlined,
-  LeftSquareOutlined,
   MessageOutlined,
-  RightSquareOutlined,
+  MobileOutlined,
+  PlusOutlined,
   SettingOutlined,
 } from '@ant-design/icons';
 import { Conversations } from '@ant-design/x';
@@ -59,13 +59,16 @@ const initialMessages: ReviewMessage[] = [
   },
 ];
 
-const DEFAULT_ASSISTANT_WIDTH = 420;
+const DEFAULT_ASSISTANT_WIDTH = 460;
 const DEFAULT_ASSISTANT_WIDTH_RATIO = 0.5;
-const MIN_ASSISTANT_WIDTH = 300;
+const MIN_ASSISTANT_WIDTH = 340;
 const ASSISTANT_WIDTH_STEP = 24;
 const MIN_TARGET_WIDTH_RATIO = 0.3;
-const RESIZER_WIDTH = 8;
-const SHELL_COLUMN_GAP = 12;
+const RESIZER_WIDTH = 6;
+const SHELL_COLUMN_GAP = 0;
+const COLLAPSED_RAIL_WIDTH = 52;
+const SIDEBAR_WIDTH = 240;
+const DEFAULT_CONVERSATION_LABEL = '新对话';
 
 // ---- 会话类型 ----
 
@@ -84,10 +87,17 @@ interface ConversationData {
 function createConversation(label?: string): ConversationData {
   return {
     key: `conv-${crypto.randomUUID()}`,
-    label: label ?? '新对话',
+    label: label ?? DEFAULT_CONVERSATION_LABEL,
     history: [],
     createdAt: Date.now(),
   };
+}
+
+/** 话题标题：取首条消息的第一行，去掉斜杠命令前缀并截断。 */
+function deriveConversationTitle(content: string) {
+  const firstLine = content.split('\n').find((line) => line.trim()) ?? content;
+  const cleaned = firstLine.replace(/^\/[\w-]+\s*/, '').trim() || firstLine.trim();
+  return cleaned.length > 28 ? `${cleaned.slice(0, 28)}…` : cleaned;
 }
 
 function createInitialConversations(): { conversations: ConversationData[]; activeKey: string } {
@@ -124,7 +134,9 @@ function getShellPaneWidth(shell: HTMLElement | null) {
   const phoneWidthStr = shellStyle.getPropertyValue('--phone-width').trim();
   const sidebarWidth = Number.parseInt(sidebarWidthStr, 10) || 44;
   const phoneWidth =
-    phoneWidthStr === '44px' ? 44 : Number.parseInt(phoneWidthStr, 10) || DEFAULT_ASSISTANT_WIDTH;
+    phoneWidthStr === `${COLLAPSED_RAIL_WIDTH}px`
+      ? COLLAPSED_RAIL_WIDTH
+      : Number.parseInt(phoneWidthStr, 10) || DEFAULT_ASSISTANT_WIDTH;
 
   return contentWidth - RESIZER_WIDTH - SHELL_COLUMN_GAP * gapCount - sidebarWidth - phoneWidth;
 }
@@ -359,6 +371,14 @@ function App() {
         );
         return;
       }
+
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.key === activeKey && c.label === DEFAULT_CONVERSATION_LABEL && c.history.length === 0
+            ? { ...c, label: deriveConversationTitle(content) }
+            : c,
+        ),
+      );
 
       void agentRun.submit(content);
       setInputValue('');
@@ -675,9 +695,9 @@ function App() {
     : 'Android USB';
   const shellStyle = {
     '--assistant-width': `${assistantWidth}px`,
-    '--sidebar-width': isSidebarCollapsed ? '44px' : '220px',
+    '--sidebar-width': isSidebarCollapsed ? `${COLLAPSED_RAIL_WIDTH}px` : `${SIDEBAR_WIDTH}px`,
     // 右侧手机区比左侧对话区窄 20%（1fr : 0.667fr -> 40% : 60%）
-    '--phone-width': isPhonePaneCollapsed ? '44px' : 'minmax(320px, 0.667fr)',
+    '--phone-width': isPhonePaneCollapsed ? `${COLLAPSED_RAIL_WIDTH}px` : 'minmax(320px, 0.667fr)',
   } as CSSProperties;
 
   const resetAssistantWidth = () => {
@@ -716,39 +736,30 @@ function App() {
           className={`review-shell${isResizingAssistant ? ' is-resizing' : ''}`}
           style={shellStyle}
         >
-          {/* 左上角折叠左侧会话栏 */}
-          <div className="collapse-corner-left">
-            <Tooltip title={isSidebarCollapsed ? '展开会话栏 (⌘B)' : '折叠会话栏 (⌘B)'}>
-              <button
-                type="button"
-                className="collapse-corner-btn"
-                aria-label={isSidebarCollapsed ? '展开会话栏' : '折叠会话栏'}
-                onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-              >
-                <LeftSquareOutlined />
-              </button>
-            </Tooltip>
-          </div>
-
-          {/* 右上角折叠右侧手机面板 */}
-          <div className="collapse-corner-right">
-            <Tooltip title={isPhonePaneCollapsed ? '展开手机面板 (⌘⌥B)' : '折叠手机面板 (⌘⌥B)'}>
-              <button
-                type="button"
-                className="collapse-corner-btn"
-                aria-label={isPhonePaneCollapsed ? '展开手机面板' : '折叠手机面板'}
-                onClick={() => setIsPhonePaneCollapsed(!isPhonePaneCollapsed)}
-              >
-                <RightSquareOutlined />
-              </button>
-            </Tooltip>
-          </div>
-
-          {/* 会话侧栏 */}
+          {/* 左侧会话侧栏 */}
           <aside
             className={`conversations-sidebar${isSidebarCollapsed ? ' is-collapsed' : ''}`}
             aria-label="会话列表"
           >
+            <div className="sidebar-header">
+              <span className="brand" title="OpenMob">
+                <img className="brand-logo" src="./logo.svg" alt="" aria-hidden />
+                {!isSidebarCollapsed ? <strong>OpenMob</strong> : null}
+              </span>
+            </div>
+
+            <Tooltip title={isSidebarCollapsed ? '新建会话' : undefined}>
+              <button
+                type="button"
+                className={`new-thread-btn${isSidebarCollapsed ? ' is-rail' : ''}`}
+                aria-label="新建会话"
+                onClick={handleNewConversation}
+              >
+                <PlusOutlined />
+                {!isSidebarCollapsed ? <span>新对话</span> : null}
+              </button>
+            </Tooltip>
+
             <div className="sidebar-content">
               <Conversations
                 className="conversations-list"
@@ -756,14 +767,9 @@ function App() {
                 activeKey={activeKey}
                 onActiveChange={handleActiveChange}
                 menu={conversationMenu}
-                creation={{
-                  label: '新建会话',
-                  onClick: handleNewConversation,
-                }}
               />
             </div>
 
-            {/* 左下角设置按钮 */}
             <div className="sidebar-footer">
               <Tooltip title="设置">
                 <button
@@ -775,20 +781,27 @@ function App() {
                   <SettingOutlined />
                 </button>
               </Tooltip>
+              {!isSidebarCollapsed ? <span>设置</span> : null}
             </div>
           </aside>
 
           <AgentConversation
             inputValue={inputValue}
             messages={messages}
-            onInputChange={setInputValue}
             onCancel={agentRun.cancel}
+            onInputChange={setInputValue}
             onNewConversation={handleNewConversation}
+            onRenameTitle={() => activeConv && handleRenameStart(activeConv)}
             onSubmit={handleSubmitMessage}
             onRespondApproval={agentRun.respondApproval}
+            onTogglePhonePane={() => setIsPhonePaneCollapsed(!isPhonePaneCollapsed)}
+            onToggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
             pendingApproval={agentRun.pendingApproval}
+            phonePaneCollapsed={isPhonePaneCollapsed}
             prompts={agentPrompts}
             runStatus={agentRun.status}
+            sidebarCollapsed={isSidebarCollapsed}
+            title={activeConv?.label ?? DEFAULT_CONVERSATION_LABEL}
           />
 
           <button
@@ -809,7 +822,13 @@ function App() {
           />
 
           {isPhonePaneCollapsed ? (
-            <div className="target-pane is-collapsed" />
+            <aside className="target-pane is-collapsed" aria-label="手机面板">
+              <Tooltip title={`手机面板：${phaseCopy[phase]}`}>
+                <span className={`rail-indicator${session ? ' is-live' : ''}`}>
+                  <MobileOutlined />
+                </span>
+              </Tooltip>
+            </aside>
           ) : (
             <PhoneStage
               canvasRef={canvasRef}

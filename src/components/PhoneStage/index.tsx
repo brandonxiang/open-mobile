@@ -88,6 +88,7 @@ export function PhoneStage({
   return (
     <section className="target-pane" aria-label="Connected phone browser projection">
       <header className="target-bar">
+        <span className="target-bar-title">手机</span>
         <Tooltip
           title={
             <div className="bar-tooltip">

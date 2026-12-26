@@ -99,4 +99,23 @@ describe('components/AgentConversation', () => {
     fireEvent.click(screen.getByRole('button', { name: /拒\s*绝/ }));
     expect(handleRespond).toHaveBeenCalledWith(false);
   });
+
+  it('shows the thread title above the conversation and triggers rename', () => {
+    const handleRename = vi.fn();
+
+    render(
+      <AgentConversation
+        {...baseProps}
+        messages={[]}
+        inputValue=""
+        onInputChange={vi.fn()}
+        onRenameTitle={handleRename}
+        title="检查支付页按钮和错误态"
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: '检查支付页按钮和错误态' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '重命名话题' }));
+    expect(handleRename).toHaveBeenCalledOnce();
+  });
 });
