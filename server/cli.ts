@@ -22,9 +22,9 @@ function readPackageInfo() {
       name?: string;
       version?: string;
     };
-    return { name: pkg.name ?? 'openmobile', version: pkg.version ?? '0.0.0' };
+    return { name: pkg.name ?? 'open-mobile', version: pkg.version ?? '0.0.0' };
   } catch {
-    return { name: 'openmobile', version: '0.0.0' };
+    return { name: 'open-mobile', version: '0.0.0' };
   }
 }
 

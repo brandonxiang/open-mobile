@@ -179,7 +179,7 @@ async function checkUpdate(options: DoctorOptions): Promise<DoctorCheck> {
 
   const result = await checkForUpdate({
     currentVersion: options.currentVersion,
-    packageName: options.packageName ?? 'openmobile',
+    packageName: options.packageName ?? 'open-mobile',
     rootDir: options.rootDir,
     registry: options.registry,
     fetchImpl: options.fetchImpl,

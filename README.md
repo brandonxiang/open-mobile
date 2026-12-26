@@ -62,7 +62,7 @@ Options:
 ### Latest version
 
 - In a git checkout, `doctor` / `update` compare against the upstream branch (`git fetch` + `origin/<branch>` `package.json`, plus how many commits you are behind). Serving the app also prints a one-line notice when a newer version or new commits are available.
-- Set `OPEN_MOBILE_REGISTRY` (e.g. `https://registry.npmjs.org`) to check and install from an npm registry instead — the `openmobile` name on npm is an unrelated package, so npm is never queried implicitly.
+- Set `OPEN_MOBILE_REGISTRY` (e.g. `https://registry.npmjs.org`) to check and install from an npm registry instead — npm is never queried implicitly (set this to opt in).
 - Set `OPEN_MOBILE_NO_UPDATE_CHECK=1` to disable the startup notice.
 
 `vp run serve` runs the same CLI straight from source (`server/cli.ts`) without packing. `vp preview` also mounts the agent API for smoke tests.
