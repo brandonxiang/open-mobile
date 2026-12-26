@@ -4,12 +4,12 @@ export type AgentProviderKind = 'pi';
 
 export interface AgentProviderConfig {
   kind: AgentProviderKind;
-  /** `provider/model`, for example `openai/gpt-4.1-mini` or `deepseek/deepseek-chat`. */
+  /** `provider/model`, for example `deepseek/deepseek-v4-flash` or `openai/gpt-4.1-mini`. */
   model: string;
   approval: ApprovalMode;
 }
 
-export const DEFAULT_AGENT_MODEL = 'openai/gpt-4.1-mini';
+export const DEFAULT_AGENT_MODEL = 'deepseek/deepseek-v4-flash';
 export const DEFAULT_APPROVAL_MODE: ApprovalMode = 'auto-safe';
 
 export const DEFAULT_AGENT_PROVIDER_CONFIG: AgentProviderConfig = {
