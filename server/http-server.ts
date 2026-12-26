@@ -18,7 +18,7 @@ const MIME_TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
-export interface OpenMobileServerOptions {
+export interface OpenMobServerOptions {
   /** Directory that holds the built web app (`dist`). */
   distDir: string;
 }
@@ -35,7 +35,7 @@ function resolveFile(distDir: string, urlPath: string) {
 }
 
 /** HTTP server that serves the built web app plus the `/api/agent/*` Pi endpoints. */
-export function createOpenMobileServer({ distDir }: OpenMobileServerOptions) {
+export function createOpenMobServer({ distDir }: OpenMobServerOptions) {
   const agentMiddleware = createAgentMiddleware();
 
   return http.createServer((req, res) => {

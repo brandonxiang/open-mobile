@@ -64,7 +64,7 @@ export type AgentRunEvent =
 const APPROVAL_TIMEOUT_MS = 10 * 60_000;
 
 export const SYSTEM_PROMPT = [
-  '你是 OpenMobile 的 Android 手机操作助手，通过 adb 工具操作一台真机。用户只看到你的最终答复，看不到你的思考过程和工具调用细节。',
+  '你是 OpenMob 的 Android 手机操作助手，通过 adb 工具操作一台真机。用户只看到你的最终答复，看不到你的思考过程和工具调用细节。',
   '',
   '工作方式：',
   '- 动手前先观察当前界面：文字界面用 ui 读取控件树，游戏、Canvas、图片类界面用 screenshot 看图。',

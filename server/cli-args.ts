@@ -21,21 +21,21 @@ const COMMANDS: Record<string, CliCommand> = {
   update: 'update',
 };
 
-export const CLI_USAGE = `Usage: open-mobile [command] [options]
+export const CLI_USAGE = `Usage: openmob [command] [options]
 
-Starts the local OpenMobile server: the web app plus the Pi agent API.
+Starts the local OpenMob server: the web app plus the Pi agent API.
 
 Commands:
   (none), serve       Start the local server (default)
   doctor              Check the local environment and print a report
-  update              Upgrade open-mobile to the latest version
+  update              Upgrade openmob to the latest version
   help                Show this help
 
 Options:
   -p, --port <port>   Port to listen on (default: ${DEFAULT_PORT}, env: PORT)
       --host <host>   Host to bind (default: ${DEFAULT_HOST}, env: HOST)
       --dist <dir>    Directory with the built web app (default: ./dist)
-      --no-open       Do not open the browser (env: OPEN_MOBILE_NO_OPEN=1)
+      --no-open       Do not open the browser (env: OPENMOB_NO_OPEN=1)
   -h, --help          Show this help
   -v, --version       Show the version
 `;
@@ -48,10 +48,10 @@ export function parseCliArgs(
     command: 'serve',
     port: readPort(env.PORT) ?? DEFAULT_PORT,
     host: readString(env.HOST) ?? DEFAULT_HOST,
-    open: env.OPEN_MOBILE_NO_OPEN !== '1',
+    open: env.OPENMOB_NO_OPEN !== '1',
     help: false,
     version: false,
-    distDir: readString(env.OPEN_MOBILE_DIST),
+    distDir: readString(env.OPENMOB_DIST),
   };
 
   for (let index = 0; index < argv.length; index += 1) {

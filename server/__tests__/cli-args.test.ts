@@ -36,7 +36,7 @@ describe('cli args', () => {
     });
 
     expect(
-      parseCliArgs(['-p', '4300'], { PORT: '4173', HOST: 'localhost', OPEN_MOBILE_NO_OPEN: '1' }),
+      parseCliArgs(['-p', '4300'], { PORT: '4173', HOST: 'localhost', OPENMOB_NO_OPEN: '1' }),
     ).toMatchObject({ port: 4300, host: 'localhost', open: false });
   });
 

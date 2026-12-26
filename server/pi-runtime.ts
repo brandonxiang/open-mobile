@@ -42,12 +42,12 @@ export function getPiRuntime(): PiRuntime {
   return runtime;
 }
 
-/** `OPENMOBILE_*` env keys act as server-side credentials, like the old Electron main process. */
+/** `OPENMOB_*` env keys act as server-side credentials, like the old Electron main process. */
 function registerEnvApiKeys(authStorage: AuthStorage) {
   const providerKeys: Array<[string, string[]]> = [
-    ['deepseek', ['OPENMOBILE_DEEPSEEK_API_KEY', 'DEEPSEEK_API_KEY']],
-    ['openai', ['OPENMOBILE_AI_API_KEY', 'OPENAI_API_KEY']],
-    ['anthropic', ['OPENMOBILE_ANTHROPIC_API_KEY', 'ANTHROPIC_API_KEY']],
+    ['deepseek', ['OPENMOB_DEEPSEEK_API_KEY', 'DEEPSEEK_API_KEY']],
+    ['openai', ['OPENMOB_AI_API_KEY', 'OPENAI_API_KEY']],
+    ['anthropic', ['OPENMOB_ANTHROPIC_API_KEY', 'ANTHROPIC_API_KEY']],
   ];
 
   for (const [provider, names] of providerKeys) {

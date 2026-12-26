@@ -22,7 +22,7 @@ export function getDefaultAgentProviderModel(_kind: AgentProviderKind) {
   return DEFAULT_AGENT_MODEL;
 }
 
-const STORAGE_KEY = 'openmobile.agent.provider';
+const STORAGE_KEY = 'openmob.agent.provider';
 
 export function loadAgentProviderConfig(): AgentProviderConfig {
   if (typeof window === 'undefined') {

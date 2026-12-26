@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createOpenMobileServer } from './http-server';
+import { createOpenMobServer } from './http-server';
 import { CLI_USAGE, DEFAULT_PORT, parseCliArgs } from './cli-args';
 import { formatDoctorReport, runDoctor } from './doctor';
 import { runUpdate } from './update';
@@ -45,7 +45,7 @@ function openBrowser(url: string) {
   }
 }
 
-function listen(server: ReturnType<typeof createOpenMobileServer>, host: string, port: number) {
+function listen(server: ReturnType<typeof createOpenMobServer>, host: string, port: number) {
   return new Promise<number>((resolve, reject) => {
     let attempt = 0;
     let currentPort = port;
@@ -78,7 +78,7 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
   try {
     options = parseCliArgs(argv);
   } catch (error) {
-    console.error(`open-mobile: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`openmob: ${error instanceof Error ? error.message : String(error)}`);
     console.error(`\n${CLI_USAGE}`);
     process.exitCode = 1;
     return;
@@ -128,20 +128,20 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
   }
 
   if (!existsSync(path.join(distDir, 'index.html'))) {
-    console.error(`open-mobile: ${path.join(distDir, 'index.html')} not found.`);
+    console.error(`openmob: ${path.join(distDir, 'index.html')} not found.`);
     console.error('Build the web app first: vp build');
     process.exitCode = 1;
     return;
   }
 
-  const server = createOpenMobileServer({ distDir });
+  const server = createOpenMobServer({ distDir });
 
   let port: number;
   try {
     port = await listen(server, options.host, options.port);
   } catch (error) {
     console.error(
-      `open-mobile: failed to listen on ${options.host}:${options.port} — ${
+      `openmob: failed to listen on ${options.host}:${options.port} — ${
         error instanceof Error ? error.message : String(error)
       }`,
     );
@@ -151,7 +151,7 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
 
   const url = `http://${options.host}:${port}`;
   console.log('');
-  console.log('  OpenMobile is running');
+  console.log('  OpenMob is running');
   console.log('');
   console.log(`  ➜  Web:       ${url}`);
   console.log(`  ➜  Agent API: ${url}/api/agent/models`);
@@ -176,7 +176,7 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
       const detail = result.latest
         ? `有新版本 v${result.latest}`
         : `落后上游 ${result.behind} 个提交`;
-      console.log(`  ⬆  ${detail}（当前 v${result.current}），运行 open-mobile update 升级`);
+      console.log(`  ⬆  ${detail}（当前 v${result.current}），运行 openmob update 升级`);
       console.log('');
     });
   }
@@ -194,6 +194,6 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
 }
 
 runCli().catch((error) => {
-  console.error(`open-mobile: ${error instanceof Error ? error.message : String(error)}`);
+  console.error(`openmob: ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;
 });

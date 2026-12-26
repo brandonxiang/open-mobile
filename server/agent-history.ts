@@ -30,7 +30,7 @@ const MAX_TOOL_SUMMARY = 300;
 const DEVICE_CONTEXT_PREFIX = /^当前设备状态：[^\n]*\n+用户请求：/;
 
 export function sessionsRootDir() {
-  return process.env.OPENMOBILE_SESSIONS_DIR || path.join(os.homedir(), '.open-mobile', 'sessions');
+  return process.env.OPENMOB_SESSIONS_DIR || path.join(os.homedir(), '.openmob', 'sessions');
 }
 
 export function sessionDirFor(conversationId: string) {

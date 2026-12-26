@@ -15,7 +15,7 @@ const __dirname = dirname(__filename);
 /** Serves the Pi agent API from the dev and preview servers (same handler as `server/index.ts`). */
 function agentServerPlugin(): Plugin {
   return {
-    name: 'openmobile-agent-server',
+    name: 'openmob-agent-server',
     configureServer(server) {
       server.middlewares.use(createAgentMiddleware());
     },

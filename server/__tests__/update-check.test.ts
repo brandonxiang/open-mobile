@@ -22,7 +22,7 @@ function jsonResponse(payload: unknown, status = 200) {
 }
 
 function makeGitDir() {
-  const dir = mkdtempSync(path.join(tmpdir(), 'openmobile-git-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'openmob-git-'));
   mkdirSync(path.join(dir, '.git'));
   return dir;
 }
@@ -61,7 +61,7 @@ describe('update check', () => {
   it('uses the git upstream for a checkout', async () => {
     const result = await checkForUpdate({
       currentVersion: '1.0.0',
-      packageName: 'openmobile',
+      packageName: 'openmob',
       rootDir: makeGitDir(),
       gitRun: fakeGit(),
     });
@@ -78,7 +78,7 @@ describe('update check', () => {
   it('treats commits behind with the same version as an update', async () => {
     const result = await checkForUpdate({
       currentVersion: '1.0.0',
-      packageName: 'openmobile',
+      packageName: 'openmob',
       rootDir: makeGitDir(),
       gitRun: fakeGit({ version: '1.0.0', behind: 2 }),
     });
@@ -90,17 +90,17 @@ describe('update check', () => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ version: '3.0.0' }));
 
     const latest = await fetchRegistryLatest({
-      packageName: 'openmobile',
+      packageName: 'openmob',
       registry: 'https://registry.example.com',
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
 
     expect(latest).toBe('3.0.0');
-    expect(fetchImpl.mock.calls[0][0]).toBe('https://registry.example.com/openmobile/latest');
+    expect(fetchImpl.mock.calls[0][0]).toBe('https://registry.example.com/openmob/latest');
 
     const result = await checkForUpdate({
       currentVersion: '1.0.0',
-      packageName: 'openmobile',
+      packageName: 'openmob',
       rootDir: makeGitDir(),
       registry: 'https://registry.example.com',
       fetchImpl: fetchImpl as unknown as typeof fetch,
@@ -116,7 +116,7 @@ describe('update check', () => {
   it('reports nothing when the registry is unreachable', async () => {
     expect(
       await fetchRegistryLatest({
-        packageName: 'openmobile',
+        packageName: 'openmob',
         fetchImpl: vi.fn().mockRejectedValue(new Error('offline')) as never,
       }),
     ).toBeUndefined();
@@ -138,13 +138,13 @@ describe('update command', () => {
     );
     expect(detectPackageManager({})).toBe('npm');
 
-    expect(installCommand('pnpm', 'openmobile', '2.0.0')).toEqual([
+    expect(installCommand('pnpm', 'openmob', '2.0.0')).toEqual([
       'pnpm',
-      ['add', '-g', 'openmobile@2.0.0'],
+      ['add', '-g', 'openmob@2.0.0'],
     ]);
-    expect(installCommand('npm', 'openmobile', '2.0.0')).toEqual([
+    expect(installCommand('npm', 'openmob', '2.0.0')).toEqual([
       'npm',
-      ['install', '-g', 'openmobile@2.0.0'],
+      ['install', '-g', 'openmob@2.0.0'],
     ]);
   });
 
@@ -153,7 +153,7 @@ describe('update command', () => {
     const gitPull = vi.fn().mockResolvedValue(0);
 
     const outcome = await runUpdate({
-      packageName: 'openmobile',
+      packageName: 'openmob',
       currentVersion: '1.0.0',
       rootDir,
       gitRun: fakeGit(),
@@ -170,7 +170,7 @@ describe('update command', () => {
     const install = vi.fn().mockResolvedValue(0);
 
     const outcome = await runUpdate({
-      packageName: 'openmobile',
+      packageName: 'openmob',
       currentVersion: '1.0.0',
       env: { npm_config_user_agent: 'pnpm/10.17.1 npm/? node/v24' },
       install,
@@ -178,14 +178,14 @@ describe('update command', () => {
     });
 
     expect(outcome.status).toBe('updated');
-    expect(install).toHaveBeenCalledWith('pnpm', ['add', '-g', 'openmobile@2.0.0']);
+    expect(install).toHaveBeenCalledWith('pnpm', ['add', '-g', 'openmob@2.0.0']);
   });
 
   it('does nothing when already up to date', async () => {
     const install = vi.fn();
 
     const outcome = await runUpdate({
-      packageName: 'openmobile',
+      packageName: 'openmob',
       currentVersion: '2.0.0',
       install,
       ...registryOptions,
@@ -198,19 +198,19 @@ describe('update command', () => {
 
   it('reports failures', async () => {
     const offline = await runUpdate({
-      packageName: 'openmobile',
+      packageName: 'openmob',
       currentVersion: '1.0.0',
       registry: 'https://registry.example.com',
       fetchImpl: vi.fn().mockRejectedValue(new Error('offline')) as never,
     });
     expect(offline.status).toBe('failed');
 
-    const noSource = await runUpdate({ packageName: 'openmobile', currentVersion: '1.0.0' });
+    const noSource = await runUpdate({ packageName: 'openmob', currentVersion: '1.0.0' });
     expect(noSource.status).toBe('failed');
     expect(noSource.message).toContain('不是 git 检出');
 
     const failedPull = await runUpdate({
-      packageName: 'openmobile',
+      packageName: 'openmob',
       currentVersion: '1.0.0',
       rootDir: makeGitDir(),
       gitRun: fakeGit(),
@@ -222,7 +222,7 @@ describe('update command', () => {
 });
 
 describe('doctor command', () => {
-  const distDir = mkdtempSync(path.join(tmpdir(), 'openmobile-doctor-'));
+  const distDir = mkdtempSync(path.join(tmpdir(), 'openmob-doctor-'));
   writeFileSync(path.join(distDir, 'index.html'), '<!doctype html>');
 
   it('reports a healthy environment', async () => {
@@ -231,7 +231,7 @@ describe('doctor command', () => {
       host: '127.0.0.1',
       port: 0,
       currentVersion: '1.0.0',
-      packageName: 'openmobile',
+      packageName: 'openmob',
       nodeVersion: '24.0.0',
       listModels: () => [{ provider: 'deepseek' }, { provider: 'openai' }],
       listAdbDevices: async () => [{ serial: 'serial-1', state: 'device' }],
@@ -257,7 +257,7 @@ describe('doctor command', () => {
       host: '127.0.0.1',
       port: 0,
       currentVersion: '1.0.0',
-      packageName: 'openmobile',
+      packageName: 'openmob',
       nodeVersion: '18.20.0',
       listModels: () => [],
       listAdbDevices: async () => [],
@@ -272,7 +272,7 @@ describe('doctor command', () => {
     expect(report.checks.find((check) => check.name === 'Update')).toMatchObject({
       status: 'warn',
       detail: '有新版本 v2.0.0（当前 v1.0.0）',
-      hint: '运行 open-mobile update 升级',
+      hint: '运行 openmob update 升级',
     });
   });
 });

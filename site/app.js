@@ -1,8 +1,8 @@
 const translations = {
   en: {
-    'meta.title': 'OpenMobile — a real phone in the browser, an agent that asks first',
+    'meta.title': 'OpenMob — a real phone in the browser, an agent that asks first',
     'meta.description':
-      'OpenMobile mirrors an Android phone over USB into the browser and lets an AI agent inspect, tap and type — locally, with approval gates on every risky action.',
+      'OpenMob mirrors an Android phone over USB into the browser and lets an AI agent inspect, tap and type — locally, with approval gates on every risky action.',
     skip: 'Skip to content',
     'theme.toDark': 'Switch to dark mode',
     'theme.toLight': 'Switch to light mode',
@@ -11,9 +11,10 @@ const translations = {
     'nav.why': 'Why it matters',
     'nav.install': 'Quick start',
     'hero.eyebrow': 'Local-first · Android over USB · AI agent',
-    'hero.title': 'A real phone in the browser.<br /><span class="hl">An agent that asks first.</span>',
+    'hero.title':
+      'A real phone in the browser.<br /><span class="hl">An agent that asks first.</span>',
     'hero.lede':
-      'OpenMobile mirrors an Android device over USB into a WebCodecs canvas, then hands an AI agent adb eyes and hands. Runs on your machine — and every risky move waits for your approval.',
+      'OpenMob mirrors an Android device over USB into a WebCodecs canvas, then hands an AI agent adb eyes and hands. Runs on your machine — and every risky move waits for your approval.',
     'hero.ctaPrimary': 'Get started',
     'hero.ctaSecondary': 'Read the source',
     'hero.readout1dt': 'Stream',
@@ -72,7 +73,7 @@ const translations = {
       'The Pi SDK drives the agent with thinking enabled. Pick any provider you have keys for — OpenAI-compatible, DeepSeek or Anthropic — from a searchable model list. Reasoning and tool steps fold into a “thinking & actions” block per reply.',
     'f6.title': 'No account, no cloud relay',
     'f6.body':
-      'The CLI serves the web app and agent API from localhost. Device traffic stays on USB, keys stay on disk, and each conversation is persisted under ~/.open-mobile/sessions so history can be rebuilt.',
+      'The CLI serves the web app and agent API from localhost. Device traffic stays on USB, keys stay on disk, and each conversation is persisted under ~/.openmob/sessions so history can be rebuilt.',
     'loop.eyebrow': 'How it works',
     'loop.title': 'One loop, five beats.',
     'loop.lede':
@@ -98,7 +99,7 @@ const translations = {
     'why.eyebrow': 'Why it matters',
     'why.title': 'Automation that can touch reality needs a brake and a paper trail.',
     'why.statement':
-      'OpenMobile turns the phone on your desk into an inspectable, automatable surface — one a person stays in charge of.',
+      'OpenMob turns the phone on your desk into an inspectable, automatable surface — one a person stays in charge of.',
     'why1.title': 'Test the phone people actually carry',
     'why1.body':
       'Emulators miss OEM skins, real sensors and real network conditions. Mirroring a USB device gives QA, support and accessibility audits the truth — in a browser tab.',
@@ -120,17 +121,20 @@ const translations = {
     'install.note':
       'WebCodecs needs a secure context: use http://localhost or http://127.0.0.1, or put HTTPS in front of the server.',
     'install.doctor': 'Reports Node, web build, Pi models, adb devices, port and update state.',
-    'install.update': 'Upgrades from git or your package manager, and warns when you fall behind upstream.',
-    'install.flags': 'Pick a port or bind host. Serving also prints where the web app and agent API live.',
-    'install.model': 'Set the default model at build time; the sidebar picker overrides it per browser.',
+    'install.update':
+      'Upgrades from git or your package manager, and warns when you fall behind upstream.',
+    'install.flags':
+      'Pick a port or bind host. Serving also prints where the web app and agent API live.',
+    'install.model':
+      'Set the default model at build time; the sidebar picker overrides it per browser.',
     'footer.tagline': 'Mirror a real Android device. Keep the agent on a leash.',
     'footer.readme': 'README',
     'footer.issues': 'Issues',
   },
   zh: {
-    'meta.title': 'OpenMobile — 把真机放进浏览器，让 AI 动手前先问你',
+    'meta.title': 'OpenMob — 把真机放进浏览器，让 AI 动手前先问你',
     'meta.description':
-      'OpenMobile 通过 USB 把 Android 手机投屏到浏览器，并让 AI Agent 在本地读屏、点击、输入；高风险操作必须先经过你的确认。',
+      'OpenMob 通过 USB 把 Android 手机投屏到浏览器，并让 AI Agent 在本地读屏、点击、输入；高风险操作必须先经过你的确认。',
     skip: '跳到正文',
     'theme.toDark': '切换到暗黑模式',
     'theme.toLight': '切换到浅色模式',
@@ -141,7 +145,7 @@ const translations = {
     'hero.eyebrow': '本地优先 · USB 连接 Android · AI Agent',
     'hero.title': '把真机放进浏览器，<br /><span class="hl">让 AI 动手前先问你。</span>',
     'hero.lede':
-      'OpenMobile 通过 USB 把 Android 屏幕投到 WebCodecs 画布，再给 AI Agent 一副 adb 的眼睛和双手。全部跑在你的电脑上，每一个有风险的动作都会停下来等你确认。',
+      'OpenMob 通过 USB 把 Android 屏幕投到 WebCodecs 画布，再给 AI Agent 一副 adb 的眼睛和双手。全部跑在你的电脑上，每一个有风险的动作都会停下来等你确认。',
     'hero.ctaPrimary': '开始使用',
     'hero.ctaSecondary': '查看源码',
     'hero.readout1dt': '视频流',
@@ -200,7 +204,7 @@ const translations = {
       'Agent 由 Pi SDK 驱动并开启思考模式。凡是已配置密钥的服务商——OpenAI 兼容接口、DeepSeek、Anthropic——都能在可搜索的模型列表里选。思考过程与工具步骤折叠在每条回复的「思考与操作」里。',
     'f6.title': '无账号，无云端中转',
     'f6.body':
-      'CLI 在 localhost 同时提供网页与 Agent API。设备流量只走 USB，密钥留在本机，每次会话持久化到 ~/.open-mobile/sessions，历史记录可随时重建。',
+      'CLI 在 localhost 同时提供网页与 Agent API。设备流量只走 USB，密钥留在本机，每次会话持久化到 ~/.openmob/sessions，历史记录可随时重建。',
     'loop.eyebrow': '工作方式',
     'loop.title': '一个闭环，五个节拍。',
     'loop.lede':
@@ -209,7 +213,8 @@ const translations = {
     'loop.toolsCopy':
       'Shell 命令会经过安全分类器：只读探测放行，输入类命令算交互，带 shell 元字符的一律按高风险处理。',
     'beat1.title': '连接',
-    'beat1.body': '插上开启 USB 调试的 Android 手机，在设备列表里选中它，H.264 画面就开始在浏览器里播放。',
+    'beat1.body':
+      '插上开启 USB 调试的 Android 手机，在设备列表里选中它，H.264 画面就开始在浏览器里播放。',
     'beat2.title': '观察',
     'beat2.body': 'Agent 读取控件树、截图，或查询前台应用与设备状态。',
     'beat3.title': '思考',
@@ -221,7 +226,7 @@ const translations = {
     'why.eyebrow': '价值与意义',
     'why.title': '能触碰现实世界的自动化，需要刹车，也需要记录。',
     'why.statement':
-      'OpenMobile 把桌上的手机变成一块可观察、可自动化的操作面——而且始终由人来掌握方向盘。',
+      'OpenMob 把桌上的手机变成一块可观察、可自动化的操作面——而且始终由人来掌握方向盘。',
     'why1.title': '面向用户真正拿在手里的手机',
     'why1.body':
       '模拟器复现不了厂商定制系统、真实传感器和真实网络环境。通过 USB 镜像真机，测试、客服排障和无障碍审查都能在浏览器标签页里看到事实。',
@@ -236,10 +241,12 @@ const translations = {
       '没有账号，没有中转服务器，也不绑定厂商。CLI 直接调用 adb，Pi SDK 为自定义工具、提示词和模型留出了空间。',
     'install.eyebrow': '快速开始',
     'install.title': '一条命令，把工作台搭起来。',
-    'install.lede': '需要 Node.js 20+、PATH 中的 adb、Chromium 内核浏览器，以及一台开启 USB 调试的 Android 手机。',
+    'install.lede':
+      '需要 Node.js 20+、PATH 中的 adb、Chromium 内核浏览器，以及一台开启 USB 调试的 Android 手机。',
     'install.copy': '复制',
     'install.copied': '已复制',
-    'install.note': 'WebCodecs 需要安全上下文：请使用 http://localhost 或 http://127.0.0.1，或在服务前加一层 HTTPS。',
+    'install.note':
+      'WebCodecs 需要安全上下文：请使用 http://localhost 或 http://127.0.0.1，或在服务前加一层 HTTPS。',
     'install.doctor': '检查 Node、网页构建、Pi 模型、adb 设备、端口占用和更新状态。',
     'install.update': '从 git 或包管理器升级，落后上游时给出提醒。',
     'install.flags': '自定义端口和监听地址；启动后同时打印网页与 Agent API 的地址。',
@@ -250,8 +257,8 @@ const translations = {
   },
 };
 
-const STORAGE_KEY = 'open-mobile-site-lang';
-const THEME_KEY = 'open-mobile-site-theme';
+const STORAGE_KEY = 'openmob-site-lang';
+const THEME_KEY = 'openmob-site-theme';
 let currentLang = 'en';
 
 function detectLang() {
@@ -372,7 +379,7 @@ function pulseTap(node) {
   tapRing.style.left = `${rowRect.left + rowRect.width * 0.72 - screenRect.left}px`;
   tapRing.style.top = `${rowRect.top + rowRect.height / 2 - screenRect.top}px`;
   tapRing.classList.remove('pulse');
-  void tapRing.offsetWidth;
+  tapRing.offsetWidth;
   tapRing.classList.add('pulse');
 }
 

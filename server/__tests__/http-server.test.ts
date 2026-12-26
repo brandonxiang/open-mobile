@@ -4,14 +4,14 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
-import { createOpenMobileServer } from '../http-server';
+import { createOpenMobServer } from '../http-server';
 
-const server = createOpenMobileServer({ distDir: makeDistFixture() });
+const server = createOpenMobServer({ distDir: makeDistFixture() });
 let baseUrl = '';
 
 function makeDistFixture() {
-  const dir = mkdtempSync(path.join(tmpdir(), 'openmobile-dist-'));
-  writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>OpenMobile</title>');
+  const dir = mkdtempSync(path.join(tmpdir(), 'openmob-dist-'));
+  writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>OpenMob</title>');
   return dir;
 }
 
@@ -25,11 +25,11 @@ afterAll(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
-describe('open-mobile server', () => {
+describe('openmob server', () => {
   it('serves the built web app', async () => {
     const response = await fetch(`${baseUrl}/`);
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain('OpenMobile');
+    expect(await response.text()).toContain('OpenMob');
   });
 
   it('serves the agent health endpoint', async () => {

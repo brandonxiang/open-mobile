@@ -11,14 +11,14 @@ import {
   sessionDirFor,
 } from '../agent-history';
 
-const originalSessionsDir = process.env.OPENMOBILE_SESSIONS_DIR;
+const originalSessionsDir = process.env.OPENMOB_SESSIONS_DIR;
 let tempDir: string | undefined;
 
 afterEach(() => {
   if (originalSessionsDir === undefined) {
-    delete process.env.OPENMOBILE_SESSIONS_DIR;
+    delete process.env.OPENMOB_SESSIONS_DIR;
   } else {
-    process.env.OPENMOBILE_SESSIONS_DIR = originalSessionsDir;
+    process.env.OPENMOB_SESSIONS_DIR = originalSessionsDir;
   }
   if (tempDir) {
     rmSync(tempDir, { recursive: true, force: true });
@@ -27,8 +27,8 @@ afterEach(() => {
 });
 
 function useTempSessionsDir() {
-  tempDir = mkdtempSync(path.join(os.tmpdir(), 'openmobile-sessions-'));
-  process.env.OPENMOBILE_SESSIONS_DIR = tempDir;
+  tempDir = mkdtempSync(path.join(os.tmpdir(), 'openmob-sessions-'));
+  process.env.OPENMOB_SESSIONS_DIR = tempDir;
   return tempDir;
 }
 

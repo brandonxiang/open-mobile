@@ -8,7 +8,7 @@ export type PackageManager = 'pnpm' | 'yarn' | 'npm';
 export interface UpdateOptions {
   packageName: string;
   currentVersion: string;
-  /** Explicit npm registry (opt-in via `OPEN_MOBILE_REGISTRY`). */
+  /** Explicit npm registry (opt-in via `OPENMOB_REGISTRY`). */
   registry?: string;
   /** Project root, used to tell a git checkout from a global npm install. */
   rootDir?: string;
@@ -42,7 +42,7 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateOutcome> 
     return {
       status: 'failed',
       current: currentVersion,
-      message: '无法从 registry 获取最新版本，请检查网络或 OPEN_MOBILE_REGISTRY',
+      message: '无法从 registry 获取最新版本，请检查网络或 OPENMOB_REGISTRY',
     };
   }
 
@@ -58,7 +58,7 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateOutcome> 
     return {
       status: 'failed',
       current: currentVersion,
-      message: '当前不是 git 检出，也没有配置 OPEN_MOBILE_REGISTRY，无法检查或执行更新。',
+      message: '当前不是 git 检出，也没有配置 OPENMOB_REGISTRY，无法检查或执行更新。',
     };
   }
 
@@ -97,7 +97,7 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateOutcome> 
     return {
       status: 'failed',
       current: currentVersion,
-      message: '无法获取最新版本，请检查网络或 OPEN_MOBILE_REGISTRY',
+      message: '无法获取最新版本，请检查网络或 OPENMOB_REGISTRY',
     };
   }
 

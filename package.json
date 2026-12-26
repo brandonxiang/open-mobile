@@ -7,7 +7,7 @@
     "url": "git+https://github.com/brandonxiang/open-mobile.git"
   },
   "bin": {
-    "open-mobile": "./bin/open-mobile.mjs"
+    "openmob": "./bin/openmob.mjs"
   },
   "files": [
     "bin",

@@ -29,7 +29,7 @@ export interface UpdateCheckOptions {
   packageName: string;
   /** Project root; when it is a git checkout the upstream branch is used. */
   rootDir?: string;
-  /** Explicit npm registry (opt-in via `OPEN_MOBILE_REGISTRY`). */
+  /** Explicit npm registry (opt-in via `OPENMOB_REGISTRY`). */
   registry?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
@@ -38,7 +38,7 @@ export interface UpdateCheckOptions {
 
 export async function checkForUpdate(options: UpdateCheckOptions): Promise<UpdateCheckResult> {
   const { currentVersion } = options;
-  const registry = options.registry ?? process.env.OPEN_MOBILE_REGISTRY;
+  const registry = options.registry ?? process.env.OPENMOB_REGISTRY;
 
   if (registry) {
     const latest = await fetchRegistryLatest({
@@ -154,7 +154,7 @@ export function isNewerVersion(latest: string, current: string): boolean {
 }
 
 export function updateCheckDisabled(env: Record<string, string | undefined> = process.env) {
-  return env.OPEN_MOBILE_NO_UPDATE_CHECK === '1';
+  return env.OPENMOB_NO_UPDATE_CHECK === '1';
 }
 
 export const runGit: GitRunner = (args, cwd) =>

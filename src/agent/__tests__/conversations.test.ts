@@ -25,11 +25,11 @@ describe('conversation store', () => {
   });
 
   it('ignores malformed storage', () => {
-    window.localStorage.setItem('openmobile.conversations', 'not json');
+    window.localStorage.setItem('openmob.conversations', 'not json');
     expect(loadConversationStore()).toBeUndefined();
 
     window.localStorage.setItem(
-      'openmobile.conversations',
+      'openmob.conversations',
       JSON.stringify({
         activeKey: 'x',
         items: [{ key: 'conv-1', label: 'ok', createdAt: 1 }, null],
@@ -40,7 +40,7 @@ describe('conversation store', () => {
       items: [{ key: 'conv-1', label: 'ok', createdAt: 1 }],
     });
 
-    window.localStorage.setItem('openmobile.conversations', JSON.stringify({ items: [] }));
+    window.localStorage.setItem('openmob.conversations', JSON.stringify({ items: [] }));
     expect(loadConversationStore()).toBeUndefined();
   });
 });

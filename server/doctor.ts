@@ -86,7 +86,7 @@ function checkPiModels(listModels: () => Array<{ provider: string }>): DoctorChe
         name: 'Pi agent',
         status: 'warn',
         detail: '没有可用模型',
-        hint: '在终端运行 pi 配置凭据，或设置 OPENMOBILE_AI_API_KEY / OPENMOBILE_DEEPSEEK_API_KEY',
+        hint: '在终端运行 pi 配置凭据，或设置 OPENMOB_AI_API_KEY / OPENMOB_DEEPSEEK_API_KEY',
       };
     }
 
@@ -152,7 +152,7 @@ function checkPort(host: string, port: number): Promise<DoctorCheck> {
           name: 'Port',
           status: 'warn',
           detail: `${host}:${port} 已被占用`,
-          hint: `换一个端口：open-mobile --port ${port + 1}`,
+          hint: `换一个端口：openmob --port ${port + 1}`,
         });
         return;
       }
@@ -191,7 +191,7 @@ async function checkUpdate(options: DoctorOptions): Promise<DoctorCheck> {
       name: 'Update',
       status: 'warn',
       detail: '无法检查更新',
-      hint: '设置 OPEN_MOBILE_REGISTRY 指定 npm registry，或在 git 仓库里运行',
+      hint: '设置 OPENMOB_REGISTRY 指定 npm registry，或在 git 仓库里运行',
     };
   }
 
@@ -214,7 +214,7 @@ async function checkUpdate(options: DoctorOptions): Promise<DoctorCheck> {
       name: 'Update',
       status: 'warn',
       detail,
-      hint: '运行 open-mobile update 升级',
+      hint: '运行 openmob update 升级',
     };
   }
 
@@ -222,7 +222,7 @@ async function checkUpdate(options: DoctorOptions): Promise<DoctorCheck> {
 }
 
 export function formatDoctorReport(report: DoctorReport) {
-  const lines: string[] = ['', '  open-mobile doctor', ''];
+  const lines: string[] = ['', '  openmob doctor', ''];
   const icons: Record<DoctorStatus, string> = { ok: '✔', warn: '!', fail: '✖' };
 
   for (const check of report.checks) {

@@ -9,7 +9,7 @@ export interface ConversationStore {
   items: StoredConversation[];
 }
 
-const STORAGE_KEY = 'openmobile.conversations';
+const STORAGE_KEY = 'openmob.conversations';
 
 export function loadConversationStore(): ConversationStore | undefined {
   if (typeof window === 'undefined') return undefined;

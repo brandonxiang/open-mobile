@@ -58,11 +58,7 @@ export function resolveScrcpyServerJar(): string {
   if (existsSync(local)) {
     return local;
   }
-  const cached = path.join(
-    os.tmpdir(),
-    'open-mobile',
-    `scrcpy-server-${SCRCPY_SERVER_VERSION}.jar`,
-  );
+  const cached = path.join(os.tmpdir(), 'openmob', `scrcpy-server-${SCRCPY_SERVER_VERSION}.jar`);
   if (existsSync(cached)) {
     return cached;
   }
