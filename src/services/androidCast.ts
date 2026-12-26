@@ -77,6 +77,7 @@ export interface AndroidCastSession {
 
 export interface AndroidListAppsOptions {
   includeSystemApps?: boolean;
+  showLabels?: boolean;
 }
 
 export interface StartAndroidCastOptions {
@@ -428,7 +429,7 @@ async function resolveLaunchablePackage(adb: Adb, appName: string) {
     return match.packageName;
   }
 
-  const packages = await listPackages(adb);
+  const packages = await listInstalledPackages(adb);
   const packageMatch = packages.find((packageName) => {
     const normalized = normalizeSearchText(packageName);
     return candidates.some((candidate) => normalized.includes(candidate));
@@ -438,9 +439,76 @@ async function resolveLaunchablePackage(adb: Adb, appName: string) {
     return packageMatch;
   }
 
+  // Step 3: per-package label matching for devices without --show-labels support
+  const labelMatch = await findPackageByLabel(adb, packages, candidates);
+  if (labelMatch) {
+    return labelMatch;
+  }
+
   throw new Error(
     `没有找到可启动的 ${appName}。如果显示名无法匹配，请输入 Android package name，例如“打开 com.example.app”。`,
   );
+}
+
+async function findPackageByLabel(
+  adb: Adb,
+  packages: string[],
+  candidates: string[],
+): Promise<string | undefined> {
+  const seen = new Set<string>();
+
+  for (const pkg of packages) {
+    let label = await getPackageLabel(adb, pkg);
+    if (!label || seen.has(label)) continue;
+    seen.add(label);
+
+    const normalized = normalizeSearchText(label);
+    if (candidates.some((c) => normalized.includes(c))) {
+      return pkg;
+    }
+  }
+
+  return undefined;
+}
+
+async function getPackageLabel(adb: Adb, pkg: string): Promise<string | undefined> {
+  // Try per-package --show-labels first
+  const labelResult = await runShellCommand(adb, ['pm', 'list', 'packages', '--show-labels', pkg]);
+  const label = parsePackageLabel(labelResult.stdout, pkg);
+  if (label) return label;
+
+  // Fallback: parse dumpsys for the label (works on all Android versions)
+  const dumpsysResult = await runShellCommand(adb, ['dumpsys', 'package', pkg]);
+  return parseDumpsysLabel(dumpsysResult.stdout);
+}
+
+function parseDumpsysLabel(output: string): string | undefined {
+  // dumpsys package output has "ApplicationInfo{" blocks with label info.
+  // We look for lines like "  label=汽水音乐" or "  name=汽水音乐"
+  for (const line of output.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    // Try "label=<name>" first
+    const labelMatch = trimmed.match(/^label=([^\s]+)/);
+    if (labelMatch) return labelMatch[1];
+  }
+  return undefined;
+}
+
+function parsePackageLabel(output: string, pkg: string): string | undefined {
+  const line = output
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => l.startsWith('package:'));
+
+  if (!line) return undefined;
+
+  const withoutPrefix = line.replace(/^package:/, '').trim();
+  const spaceIndex = withoutPrefix.indexOf(' ');
+  if (spaceIndex > 0 && withoutPrefix.slice(0, spaceIndex) === pkg) {
+    return withoutPrefix.slice(spaceIndex + 1).trim();
+  }
+
+  return undefined;
 }
 
 async function listLauncherActivities(adb: Adb) {
@@ -466,24 +534,55 @@ async function listLauncherActivities(adb: Adb) {
     }));
 }
 
-async function listPackages(adb: Adb) {
-  return listInstalledPackages(adb);
-}
-
 async function listInstalledPackages(adb: Adb, options: AndroidListAppsOptions = {}) {
   const command = ['pm', 'list', 'packages'];
   if (!options.includeSystemApps) {
     command.push('-3');
   }
 
+  let showLabels = options.showLabels;
+  if (showLabels) {
+    command.push('--show-labels');
+  }
+
   const result = await runShellCommand(adb, command);
-  return parsePackageList(result.stdout);
+  const packages = parsePackageList(result.stdout, showLabels);
+
+  // --show-labels not supported on this Android version, retry without it
+  if (showLabels && packages.length === 0) {
+    command.splice(command.indexOf('--show-labels'), 1);
+    const retryResult = await runShellCommand(adb, command);
+    return parsePackageList(retryResult.stdout, false);
+  }
+
+  return packages;
 }
 
-function parsePackageList(output: string) {
+export function formatPackageLine(line: string): string {
+  const trimmed = line.trim();
+  if (!trimmed) return '';
+
+  const withoutPrefix = trimmed.replace(/^package:/, '');
+
+  // pm list packages --show-labels: "package:com.luna.music 汽水音乐"
+  // The label is everything after the first space if the package part looks valid.
+  const spaceIndex = withoutPrefix.indexOf(' ');
+  if (spaceIndex > 0) {
+    const packageName = withoutPrefix.slice(0, spaceIndex);
+    const label = withoutPrefix.slice(spaceIndex + 1).trim();
+    if (label) {
+      return `${packageName} (${label})`;
+    }
+  }
+
+  return withoutPrefix;
+}
+
+function parsePackageList(output: string, showLabels?: boolean) {
   return output
     .split(/\r?\n/)
-    .map((line) => line.trim().replace(/^package:/, ''))
+    .filter((line) => line.startsWith('package:'))
+    .map((line) => (showLabels ? formatPackageLine(line) : line.trim().replace(/^package:/, '')))
     .filter((line) => line.length > 0)
     .sort((left, right) => left.localeCompare(right));
 }

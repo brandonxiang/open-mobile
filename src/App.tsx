@@ -15,20 +15,20 @@ import {
 import { Conversations } from '@ant-design/x';
 import type { ConversationItemType } from '@ant-design/x';
 import { XProvider } from '@ant-design/x';
-import { ConfigProvider, Input, Modal, Tooltip } from 'antd';
+import { ConfigProvider, Input, Modal, Select, Tooltip } from 'antd';
 import type { AgentMessage } from '@/agent/types';
 import { captureAgentObservation } from '@/agent/observations';
 import {
   DEFAULT_AGENT_PROVIDER_CONFIG,
   getDefaultAgentProviderModel,
   loadAgentProviderConfig,
+  normalizeAgentProviderConfig,
   saveAgentProviderConfig,
 } from '@/agent/providers/config';
 import type { AgentProviderConfig } from '@/agent/providers/config';
-import type { PiPromptResponse } from '@/agent/providers/electron';
-import { createElectronAgentProvider } from '@/agent/providers/electron';
+import { createPiAgentProvider } from '@/agent/providers/pi';
 import { AgentConversation } from '@/components/AgentConversation';
-import type { PiPromptTemplate, ReviewMessage } from '@/components/AgentConversation';
+import type { PromptTemplate, ReviewMessage } from '@/components/AgentConversation';
 import { PhoneStage, phaseCopy } from '@/components/PhoneStage';
 import { useAgentRun } from '@/hooks/useAgentRun';
 import {
@@ -67,6 +67,11 @@ const SHELL_COLUMN_GAP = 12;
 const TYPING_ANIMATION = { effect: 'typing' as const, step: 3, interval: 20 };
 
 // ---- 会话类型 ----
+
+interface ModelOption {
+  id: string;
+  name?: string;
+}
 
 interface ConversationData {
   key: string;
@@ -157,6 +162,14 @@ function formatAgentMessage(message: AgentMessage): ReviewMessage {
   return base;
 }
 
+function resetAgentConversation(conversationId: string) {
+  return fetch('/api/agent/reset', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ conversationId }),
+  }).catch(() => undefined);
+}
+
 // ---- App ----
 
 function App() {
@@ -172,13 +185,11 @@ function App() {
   const [assistantWidth, setAssistantWidth] = useState(DEFAULT_ASSISTANT_WIDTH);
   const [assistantMaxWidth, setAssistantMaxWidth] = useState(DEFAULT_ASSISTANT_WIDTH);
   const [isResizingAssistant, setIsResizingAssistant] = useState(false);
-  const [isCastSideCollapsed, setIsCastSideCollapsed] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isPhonePaneCollapsed, setIsPhonePaneCollapsed] = useState(false);
   const [providerConfig, setProviderConfig] = useState<AgentProviderConfig>(() =>
     loadAgentProviderConfig(),
   );
-  const [piPrompts, setPiPrompts] = useState<PiPromptTemplate[]>([]);
 
   // ---- 多会话状态 ----
   const [conversations, setConversations] = useState<ConversationData[]>([createConversation()]);
@@ -187,6 +198,8 @@ function App() {
   const [renameValue, setRenameValue] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsModel, setSettingsModel] = useState(providerConfig.model);
+  const [agentPrompts, setAgentPrompts] = useState<PromptTemplate[]>([]);
+  const [availableModels, setAvailableModels] = useState<ModelOption[]>([]);
   const activeConv = useMemo(
     () => conversations.find((c) => c.key === activeKey) ?? conversations[0],
     [conversations, activeKey],
@@ -198,10 +211,7 @@ function App() {
   const sessionRef = useRef<AndroidCastSession | null>(null);
   const support = useMemo(() => getAndroidCastSupport(), []);
 
-  const agentProvider = useMemo(
-    () => createElectronAgentProvider(providerConfig),
-    [providerConfig],
-  );
+  const agentProvider = useMemo(() => createPiAgentProvider(providerConfig), [providerConfig]);
   const executeAgentTool = useCallback(
     (toolCall: Parameters<typeof executePhoneToolCall>[0]) =>
       executePhoneToolCall(toolCall, {
@@ -223,6 +233,7 @@ function App() {
   );
   const agentRun = useAgentRun({
     provider: agentProvider,
+    conversationId: activeKey,
     executeTool: executeAgentTool,
     getObservation: getAgentObservation,
   });
@@ -291,6 +302,8 @@ function App() {
 
   const handleDeleteConversation = useCallback(
     (conv: ConversationData) => {
+      void resetAgentConversation(conv.key);
+
       setConversations((prev) => {
         const next = prev.filter((c) => c.key !== conv.key);
         if (next.length === 0) {
@@ -319,6 +332,7 @@ function App() {
       // 内置 /clear 命令：清空当前会话消息
       if (content === '/clear') {
         agentRun.reset();
+        void resetAgentConversation(activeKey);
         setConversations((prev) =>
           prev.map((c) => (c.key === activeKey ? { ...c, history: [] } : c)),
         );
@@ -332,11 +346,7 @@ function App() {
   );
 
   const handleProviderConfigChange = useCallback((config: AgentProviderConfig) => {
-    const nextConfig = {
-      ...DEFAULT_AGENT_PROVIDER_CONFIG,
-      ...config,
-      model: config.model.trim() || getDefaultAgentProviderModel(config.kind),
-    };
+    const nextConfig = normalizeAgentProviderConfig(config);
     saveAgentProviderConfig(nextConfig);
     setProviderConfig(nextConfig);
   }, []);
@@ -377,17 +387,30 @@ function App() {
     [conversations],
   );
 
-  // ---- 加载 pi slash 命令 ----
+  // ---- 加载 pi slash 命令与可用模型 ----
 
   useEffect(() => {
-    const bridge = window.openMobile;
-    if (!bridge?.prompts) return;
+    let cancelled = false;
 
-    void bridge.prompts.list().then((result: PiPromptResponse) => {
-      if (result?.ok && Array.isArray(result.prompts)) {
-        setPiPrompts(result.prompts as PiPromptTemplate[]);
-      }
-    });
+    void fetch('/api/agent/prompts')
+      .then((response) => (response.ok ? response.json() : undefined))
+      .then((payload?: { ok?: boolean; prompts?: PromptTemplate[] }) => {
+        if (cancelled || !payload?.ok || !Array.isArray(payload.prompts)) return;
+        setAgentPrompts(payload.prompts);
+      })
+      .catch(() => undefined);
+
+    void fetch('/api/agent/models')
+      .then((response) => (response.ok ? response.json() : undefined))
+      .then((payload?: { ok?: boolean; models?: ModelOption[] }) => {
+        if (cancelled || !payload?.ok || !Array.isArray(payload.models)) return;
+        setAvailableModels(payload.models);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // ---- 键盘快捷键 ----
@@ -568,6 +591,17 @@ function App() {
     }
   };
 
+  const modelOptions = useMemo(() => {
+    const options = availableModels.map((model) => ({
+      value: model.id,
+      label: model.name && model.name !== model.id ? `${model.id} · ${model.name}` : model.id,
+    }));
+    if (providerConfig.model && !options.some((option) => option.value === providerConfig.model)) {
+      options.unshift({ value: providerConfig.model, label: providerConfig.model });
+    }
+    return options;
+  }, [availableModels, providerConfig.model]);
+
   const checks = [
     {
       label: 'WebUSB',
@@ -575,7 +609,7 @@ function App() {
       ok: support.webUsb,
     },
     {
-      label: 'ADB bridge',
+      label: 'ADB',
       value: session ? 'authorized' : phaseCopy[phase],
       ok: Boolean(session),
     },
@@ -597,7 +631,8 @@ function App() {
   const shellStyle = {
     '--assistant-width': `${assistantWidth}px`,
     '--sidebar-width': isSidebarCollapsed ? '44px' : '220px',
-    '--phone-width': isPhonePaneCollapsed ? '44px' : 'minmax(400px, 1fr)',
+    // 右侧手机区比左侧对话区窄 20%（1fr : 0.667fr -> 40% : 60%）
+    '--phone-width': isPhonePaneCollapsed ? '44px' : 'minmax(320px, 0.667fr)',
   } as CSSProperties;
 
   const resetAssistantWidth = () => {
@@ -705,7 +740,7 @@ function App() {
             onCancel={agentRun.cancel}
             onNewConversation={handleNewConversation}
             onSubmit={handleSubmitMessage}
-            prompts={piPrompts}
+            prompts={agentPrompts}
             runStatus={agentRun.status}
           />
 
@@ -735,9 +770,7 @@ function App() {
               checks={checks}
               connectedLabel={connectedLabel}
               deviceInfo={deviceInfo}
-              isCastSideCollapsed={isCastSideCollapsed}
               isConnecting={isConnecting}
-              onCastSideCollapsedChange={setIsCastSideCollapsed}
               onCastToggle={handleCastToggle}
               onClearCastError={() => setCastError('')}
               onPointer={handlePointer}
@@ -775,7 +808,7 @@ function App() {
 
       {/* 设置弹窗 */}
       <Modal
-        title="Pi Agent 设置"
+        title="AI 设置"
         open={settingsOpen}
         onOk={() => {
           handleProviderConfigChange({
@@ -788,21 +821,30 @@ function App() {
           setSettingsModel(providerConfig.model);
           setSettingsOpen(false);
         }}
+        afterOpenChange={(open) => {
+          if (!open) return;
+          setSettingsModel(providerConfig.model);
+        }}
         okText="保存"
         cancelText="取消"
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 8 }}>
-          <span className="provider-label" style={{ margin: 0 }}>
-            Pi Agent
-          </span>
-          <Input
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 8 }}>
+          <label className="provider-label" style={{ margin: 0 }} htmlFor="agent-model">
+            模型
+          </label>
+          <Select
+            id="agent-model"
             aria-label="AI model"
-            placeholder="claude-sonnet-4-5"
-            value={settingsModel}
-            onChange={(e) => setSettingsModel(e.target.value)}
+            showSearch
+            optionFilterProp="value"
+            placeholder={DEFAULT_AGENT_PROVIDER_CONFIG.model}
+            value={settingsModel || undefined}
+            options={modelOptions}
+            onChange={(value: string) => setSettingsModel(value)}
+            notFoundContent="没有可用的模型，请先在终端运行 pi 配置凭据"
           />
           <span style={{ color: 'var(--color-text-soft)', fontSize: 12, lineHeight: 1.5 }}>
-            使用 Pi Agent SDK 管理凭据和模型，支持 Anthropic / OpenAI / DeepSeek / GitHub Copilot 等
+            模型列表来自本机 pi 的可用模型（凭据在 ~/.pi 或环境变量里配置）。格式为 provider/model。
           </span>
         </div>
       </Modal>

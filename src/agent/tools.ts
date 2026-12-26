@@ -113,6 +113,7 @@ export interface ListAppsToolCall {
   name: 'listApps';
   arguments: {
     includeSystemApps?: boolean;
+    showLabels?: boolean;
     serial?: string;
   };
 }
@@ -266,6 +267,10 @@ export function validatePhoneToolCall(input: ToolInput): PhoneToolCall {
             args.includeSystemApps === undefined
               ? undefined
               : readBoolean(args.includeSystemApps, 'listApps.includeSystemApps'),
+          showLabels:
+            args.showLabels === undefined
+              ? undefined
+              : readBoolean(args.showLabels, 'listApps.showLabels'),
           serial:
             args.serial === undefined
               ? undefined

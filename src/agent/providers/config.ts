@@ -2,32 +2,35 @@ export type AgentProviderKind = 'pi';
 
 export interface AgentProviderConfig {
   kind: AgentProviderKind;
+  /** `provider/model`, for example `openai/gpt-4.1-mini` or `deepseek/deepseek-chat`. */
   model: string;
 }
 
+export const DEFAULT_AGENT_MODEL = 'openai/gpt-4.1-mini';
+
 export const DEFAULT_AGENT_PROVIDER_CONFIG: AgentProviderConfig = {
   kind: 'pi',
-  model: 'claude-sonnet-4-5',
+  model: DEFAULT_AGENT_MODEL,
 };
 
 export function getDefaultAgentProviderModel(_kind: AgentProviderKind) {
-  return DEFAULT_AGENT_PROVIDER_CONFIG.model;
+  return DEFAULT_AGENT_MODEL;
 }
 
 const STORAGE_KEY = 'openmobile.agent.provider';
 
 export function loadAgentProviderConfig(): AgentProviderConfig {
   if (typeof window === 'undefined') {
-    return DEFAULT_AGENT_PROVIDER_CONFIG;
+    return normalizeAgentProviderConfig(undefined);
   }
 
   try {
     const rawConfig = window.localStorage.getItem(STORAGE_KEY);
-    if (!rawConfig) return DEFAULT_AGENT_PROVIDER_CONFIG;
+    if (!rawConfig) return normalizeAgentProviderConfig(undefined);
 
     return normalizeAgentProviderConfig(JSON.parse(rawConfig));
   } catch {
-    return DEFAULT_AGENT_PROVIDER_CONFIG;
+    return normalizeAgentProviderConfig(undefined);
   }
 }
 
@@ -36,16 +39,25 @@ export function saveAgentProviderConfig(config: AgentProviderConfig) {
 }
 
 export function normalizeAgentProviderConfig(value: unknown): AgentProviderConfig {
-  if (!value || typeof value !== 'object') {
-    return DEFAULT_AGENT_PROVIDER_CONFIG;
-  }
+  const config = value && typeof value === 'object' ? (value as Partial<AgentProviderConfig>) : {};
 
-  const config = value as Partial<AgentProviderConfig>;
-  const kind: AgentProviderKind = 'pi';
-  const model =
-    typeof config.model === 'string' && config.model.trim()
-      ? config.model.trim()
-      : DEFAULT_AGENT_PROVIDER_CONFIG.model;
+  return {
+    kind: 'pi',
+    model: readString(config.model) ?? readEnvDefaults().model ?? DEFAULT_AGENT_MODEL,
+  };
+}
 
-  return { kind, model };
+function readString(value: unknown) {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/** `VITE_AGENT_MODEL` is baked in at build time and acts as the default model. */
+function readEnvDefaults() {
+  const env = (import.meta.env || {}) as unknown as Record<string, string | undefined>;
+
+  return {
+    model: readString(env.VITE_AGENT_MODEL),
+  };
 }

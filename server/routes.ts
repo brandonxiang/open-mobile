@@ -1,0 +1,158 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import {
+  cancelRun,
+  deliverToolResult,
+  resetConversation,
+  startAgentRun,
+  type AgentRunRequest,
+  type AgentRunEvent,
+} from './agent-runs';
+import type { BrowserToolResult } from './phone-tools';
+import { listAvailableModels, loadPromptTemplates, resolveProjectRoot } from './pi-runtime';
+
+const API_PREFIX = '/api/agent/';
+const MAX_BODY_BYTES = 8 * 1024 * 1024;
+const BUILTIN_PROMPTS = [
+  { name: '/clear', description: '清空当前会话消息', argumentHint: undefined },
+  { name: '/new', description: '新建会话', argumentHint: undefined },
+];
+
+type Next = (error?: unknown) => void;
+
+export function createAgentMiddleware() {
+  return (req: IncomingMessage, res: ServerResponse, next: Next) => {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    if (!url.pathname.startsWith(API_PREFIX)) {
+      next();
+      return;
+    }
+
+    handleRequest(url.pathname.slice(API_PREFIX.length), req, res).catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      sendJson(res, 500, { ok: false, error: message });
+    });
+  };
+}
+
+async function handleRequest(pathname: string, req: IncomingMessage, res: ServerResponse) {
+  if (req.method === 'GET' && pathname === 'health') {
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === 'models') {
+    sendJson(res, 200, { ok: true, models: listAvailableModels() });
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === 'prompts') {
+    const templates = await loadPromptTemplates(resolveProjectRoot());
+    sendJson(res, 200, { ok: true, prompts: [...BUILTIN_PROMPTS, ...templates] });
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === 'run') {
+    const body = await readJson<AgentRunRequest>(req);
+    await streamRun(body, res);
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === 'tool-result') {
+    const body = await readJson<{
+      runId: string;
+      toolCallId: string;
+      result: BrowserToolResult;
+    }>(req);
+    const delivered = deliverToolResult(body.runId, body.toolCallId, body.result);
+    sendJson(res, 200, { ok: delivered });
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === 'cancel') {
+    const body = await readJson<{ conversationId: string }>(req);
+    sendJson(res, 200, { ok: cancelRun(body.conversationId) });
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === 'reset') {
+    const body = await readJson<{ conversationId: string }>(req);
+    sendJson(res, 200, { ok: resetConversation(body.conversationId) });
+    return;
+  }
+
+  sendJson(res, 404, { ok: false, error: `Unknown agent endpoint: ${pathname}` });
+}
+
+async function streamRun(body: AgentRunRequest, res: ServerResponse) {
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache, no-transform',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no',
+  });
+  res.flushHeaders?.();
+
+  const write = (event: AgentRunEvent) => {
+    if (res.writableEnded) return;
+    res.write(`data: ${JSON.stringify(event)}\n\n`);
+  };
+
+  let finished = false;
+  const onClose = () => {
+    if (finished) return;
+    finished = true;
+    if (!res.writableEnded) {
+      res.end();
+    }
+  };
+
+  res.on('close', () => {
+    if (!finished) {
+      finished = true;
+      cancelRun(body.conversationId);
+    }
+  });
+
+  await startAgentRun(body, write, onClose);
+}
+
+function readJson<T>(req: IncomingMessage): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(new Error('Request body is too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on('end', () => {
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        resolve((raw ? JSON.parse(raw) : {}) as T);
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error('Invalid JSON body'));
+      }
+    });
+
+    req.on('error', reject);
+  });
+}
+
+function sendJson(res: ServerResponse, status: number, payload: unknown) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+  });
+  res.end(body);
+}

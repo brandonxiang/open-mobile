@@ -1,14 +1,27 @@
 {
   "name": "openmobile",
   "version": "1.0.0",
-  "main": "electron/main.cjs",
+  "homepage": "https://github.com/brandonxiang/open-mobile#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/brandonxiang/open-mobile.git"
+  },
+  "bin": {
+    "open-mobile": "./bin/open-mobile.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "dist-server"
+  ],
+  "type": "module",
   "scripts": {
     "dev": "vp dev",
-    "start": "vp dev",
-    "build": "vp build",
-    "electron:dev": "concurrently -k \"vp dev --host 127.0.0.1 --port 5175 --strictPort\" \"wait-on http://127.0.0.1:5175 && ELECTRON_RENDERER_URL=http://127.0.0.1:5175 electron .\"",
-    "electron:preview": "vp build && electron .",
+    "start": "vpx server/cli.ts",
+    "build": "vp build && vp pack server/cli.ts --out-dir dist-server --clean",
+    "serve": "vpx server/cli.ts",
     "prepare": "vp config",
+    "postinstall": "fetch-scrcpy-server 3.3.3",
     "check": "vp check",
     "ts-check": "tsc --noEmit",
     "lint": "vp lint --fix",
@@ -20,6 +33,7 @@
     "@ant-design/icons": "^6.2.3",
     "@ant-design/x": "^2.7.0",
     "@earendil-works/pi-coding-agent": "^0.76.0",
+    "@sinclair/typebox": "^0.34.52",
     "@yume-chan/adb": "^2.6.0",
     "@yume-chan/adb-credential-web": "^2.1.0",
     "@yume-chan/adb-daemon-webusb": "^2.3.2",
@@ -40,16 +54,13 @@
     "@types/w3c-web-usb": "^1.0.14",
     "@vitejs/plugin-react": "^6.0.2",
     "@yume-chan/fetch-scrcpy-server": "^1.0.0",
-    "concurrently": "^9.2.1",
-    "electron": "^42.2.0",
     "globals": "^17.6.0",
     "jsdom": "^29.1.1",
     "sass": "^1.100.0",
     "typescript": "^6.0.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@^0.1.22",
+    "vite": "catalog:",
     "vite-plugin-html": "^3.2.2",
-    "vite-plus": "latest",
-    "wait-on": "^9.0.10"
+    "vite-plus": "catalog:"
   },
   "packageManager": "pnpm@10.17.1"
 }

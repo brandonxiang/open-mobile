@@ -23,8 +23,8 @@ interface SuggestionItem {
   description?: ReactNode;
 }
 
-// pi 导出的 prompt template
-export interface PiPromptTemplate {
+// slash 命令建议（由调用方提供，可为空）
+export interface PromptTemplate {
   name: string;
   description: string;
   argumentHint?: string;
@@ -44,7 +44,7 @@ export interface AgentConversationProps {
   onCancel?: () => void;
   runStatus?: AgentRunStatus;
   onNewConversation?: () => void;
-  prompts?: PiPromptTemplate[];
+  prompts?: PromptTemplate[];
 }
 
 // ---- pi 内置命令 id → icon 映射 ----
@@ -81,7 +81,7 @@ const COMMAND_ACTIONS: Record<string, 'submit' | 'clear' | 'new' | 'fill'> = {
   '/name': 'fill',
 };
 
-function buildSuggestionItems(prompts: PiPromptTemplate[], filterText: string): SuggestionItem[] {
+function buildSuggestionItems(prompts: PromptTemplate[], filterText: string): SuggestionItem[] {
   const allItems: SuggestionItem[] = prompts.map((p) => ({
     label: p.argumentHint ? `${p.name} ${p.argumentHint}` : p.name,
     value: p.name,
@@ -92,9 +92,10 @@ function buildSuggestionItems(prompts: PiPromptTemplate[], filterText: string): 
   if (!filterText) return allItems;
 
   const lower = filterText.toLowerCase();
-  return allItems.filter(
-    (item) => item.label?.toString().toLowerCase().includes(lower) || item.value.includes(lower),
-  );
+  return allItems.filter((item) => {
+    const label = typeof item.label === 'string' ? item.label : '';
+    return label.toLowerCase().includes(lower) || item.value.includes(lower);
+  });
 }
 
 function resolveAction(value: string) {
