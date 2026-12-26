@@ -1,0 +1,88 @@
+<svg width="200" height="200" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#18b47d;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#0d8a5e;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="screenGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#ffffff;stop-opacity:0.95" />
+      <stop offset="100%" style="stop-color:#e8f5f0;stop-opacity:0.95" />
+    </linearGradient>
+    <linearGradient id="connectorGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#18b47d;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#52c41a;stop-opacity:1" />
+    </linearGradient>
+    <filter id="softShadow" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#0a3d2a" flood-opacity="0.2"/>
+    </filter>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Device body -->
+  <rect x="30" y="54" width="90" height="112" rx="18" ry="18" fill="url(#bgGrad)" filter="url(#softShadow)"/>
+  
+  <!-- Screen -->
+  <rect x="39" y="68" width="72" height="84" rx="8" ry="8" fill="url(#screenGrad)"/>
+  
+  <!-- Screen content - app grid -->
+  <rect x="47" y="76" width="18" height="18" rx="4" fill="#18b47d" opacity="0.2"/>
+  <rect x="69" y="76" width="18" height="18" rx="4" fill="#18b47d" opacity="0.3"/>
+  <rect x="91" y="76" width="18" height="18" rx="4" fill="#18b47d" opacity="0.15"/>
+  
+  <rect x="47" y="98" width="18" height="18" rx="4" fill="#18b47d" opacity="0.25"/>
+  <rect x="69" y="98" width="18" height="18" rx="4" fill="#18b47d" opacity="0.15"/>
+  <rect x="91" y="98" width="18" height="18" rx="4" fill="#18b47d" opacity="0.3"/>
+  
+  <rect x="47" y="120" width="18" height="18" rx="4" fill="#18b47d" opacity="0.15"/>
+  <rect x="69" y="120" width="18" height="18" rx="4" fill="#18b47d" opacity="0.25"/>
+  <rect x="91" y="120" width="18" height="18" rx="4" fill="#18b47d" opacity="0.2"/>
+  
+  <!-- Home button -->
+  <circle cx="75" cy="170" r="5" fill="#ffffff" opacity="0.5"/>
+  
+  <!-- Camera notch -->
+  <rect x="57" y="58" width="14" height="4" rx="2" fill="#ffffff" opacity="0.4"/>
+  
+  <!-- Device body right (mirrored/second device) -->
+  <rect x="98" y="34" width="80" height="100" rx="14" ry="14" fill="url(#bgGrad)" filter="url(#softShadow)"/>
+  
+  <!-- Screen right -->
+  <rect x="105" y="44" width="66" height="80" rx="7" ry="7" fill="url(#screenGrad)"/>
+  
+  <!-- Screen content right - matching layout (mirroring) -->
+  <rect x="112" y="52" width="16" height="16" rx="4" fill="#18b47d" opacity="0.2"/>
+  <rect x="132" y="52" width="16" height="16" rx="4" fill="#18b47d" opacity="0.3"/>
+  <rect x="152" y="52" width="16" height="16" rx="4" fill="#18b47d" opacity="0.15"/>
+  
+  <rect x="112" y="72" width="16" height="16" rx="4" fill="#18b47d" opacity="0.25"/>
+  <rect x="132" y="72" width="16" height="16" rx="4" fill="#18b47d" opacity="0.15"/>
+  <rect x="152" y="72" width="16" height="16" rx="4" fill="#18b47d" opacity="0.3"/>
+  
+  <rect x="112" y="92" width="16" height="16" rx="4" fill="#18b47d" opacity="0.15"/>
+  <rect x="132" y="92" width="16" height="16" rx="4" fill="#18b47d" opacity="0.25"/>
+  <rect x="152" y="92" width="16" height="16" rx="4" fill="#18b47d" opacity="0.2"/>
+  
+  <!-- Camera notch right -->
+  <rect x="119" y="38" width="12" height="3.5" rx="1.75" fill="#ffffff" opacity="0.4"/>
+  
+  <!-- USB connection cable -->
+  <path d="M26 120 C10 120, 10 100, 26 100" stroke="#0d8a5e" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  
+  <!-- Mirroring arrows between devices -->
+  <path d="M90 76 L98 64" stroke="url(#connectorGrad)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M98 76 L90 64" stroke="url(#connectorGrad)" stroke-width="4" stroke-linecap="round"/>
+  
+  <!-- Screen cast / mirror icon on the right device -->
+  <path d="M165 58 L180 58 L180 66" stroke="#18b47d" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+  
+  <!-- Sparkle dots -->
+  <circle cx="182" cy="52" r="2" fill="#52c41a" opacity="0.8"/>
+  <circle cx="190" cy="62" r="1.5" fill="#18b47d" opacity="0.6"/>
+  <circle cx="20" cy="108" r="1.5" fill="#52c41a" opacity="0.5"/>
+</svg>

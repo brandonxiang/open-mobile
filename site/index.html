@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenMobile — a real phone in the browser, an agent that asks first</title>
+    <meta
+      name="description"
+      content="OpenMobile mirrors an Android phone over USB into the browser and lets an AI agent inspect, tap and type — locally, with approval gates on every risky action."
+    />
+    <meta name="theme-color" content="#f2f5f2" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('open-mobile-site-theme');
+          var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
+    <meta property="og:title" content="OpenMobile — a real phone in the browser, an agent that asks first" />
+    <meta
+      property="og:description"
+      content="USB screen mirroring with WebCodecs, plus a local AI agent with adb hands and human approval gates."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://brandonxiang.github.io/open-mobile/" />
+    <link rel="icon" href="./favicon.ico" sizes="any" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
+
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="#top" aria-label="OpenMobile home">
+          <img src="./logo.svg" alt="" width="30" height="30" />
+          <span>OpenMobile</span>
+        </a>
+        <nav class="nav" aria-label="Primary">
+          <a href="#features" data-i18n="nav.features">Capabilities</a>
+          <a href="#loop" data-i18n="nav.loop">How it works</a>
+          <a href="#why" data-i18n="nav.why">Why it matters</a>
+          <a href="#install" data-i18n="nav.install">Quick start</a>
+        </nav>
+        <div class="header-actions">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" data-lang="en" aria-pressed="true">EN</button>
+            <button type="button" data-lang="zh" aria-pressed="false">中文</button>
+          </div>
+          <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch to dark mode" title="Switch to dark mode">
+            <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"/></svg>
+            <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></g></svg>
+          </button>
+          <a class="btn btn-ghost btn-small github-link" href="https://github.com/brandonxiang/open-mobile" target="_blank" rel="noreferrer" aria-label="GitHub">
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+            <span class="github-label">GitHub</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- HERO -->
+      <section class="hero" id="top">
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">
+              <span class="dot" aria-hidden="true"></span>
+              <span data-i18n="hero.eyebrow">Local-first · Android over USB · AI agent</span>
+            </p>
+            <h1 data-i18n-html="hero.title">
+              A real phone in the browser.<br />
+              <span class="hl">An agent that asks first.</span>
+            </h1>
+            <p class="lede" data-i18n="hero.lede">
+              OpenMobile mirrors an Android device over USB into a WebCodecs canvas, then hands an AI
+              agent adb eyes and hands. Runs on your machine — and every risky move waits for your
+              approval.
+            </p>
+            <div class="hero-cta">
+              <a class="btn btn-solid" href="#install" data-i18n="hero.ctaPrimary">Get started</a>
+              <a
+                class="btn btn-outline"
+                href="https://github.com/brandonxiang/open-mobile"
+                target="_blank"
+                rel="noreferrer"
+                data-i18n="hero.ctaSecondary"
+              >
+                Read the source
+              </a>
+            </div>
+            <dl class="readout" aria-label="At a glance">
+              <div>
+                <dt data-i18n="hero.readout1dt">Stream</dt>
+                <dd>H.264 → WebCodecs</dd>
+              </div>
+              <div>
+                <dt data-i18n="hero.readout2dt">Agent tools</dt>
+                <dd data-i18n="hero.readout2dd">8 adb actions</dd>
+              </div>
+              <div>
+                <dt data-i18n="hero.readout3dt">Approval modes</dt>
+                <dd data-i18n="hero.readout3dd">3, default auto-safe</dd>
+              </div>
+              <div>
+                <dt data-i18n="hero.readout4dt">Cloud relays</dt>
+                <dd>0</dd>
+              </div>
+            </dl>
+          </div>
+
+          <!-- SIGNATURE: interactive bench -->
+          <div class="rig" aria-label="Interactive demo of mirroring and approval">
+            <div class="rig-bar">
+              <div class="rig-title">
+                <span class="rec" aria-hidden="true"></span>
+                <span data-i18n="rig.title">session · pixel-7-usb</span>
+              </div>
+              <div class="view-toggle" role="tablist" aria-label="Phone view">
+                <button type="button" role="tab" aria-selected="true" data-view="screen" data-i18n="rig.tabScreen">Screen</button>
+                <button type="button" role="tab" aria-selected="false" data-view="tree" data-i18n="rig.tabTree">UI tree</button>
+              </div>
+            </div>
+
+            <div class="rig-body">
+              <div class="console">
+                <div class="prompt-card">
+                  <span class="avatar" aria-hidden="true">Y</span>
+                  <p data-i18n="demo.prompt">Open Settings and Wi-Fi, then tell me which network is connected.</p>
+                </div>
+
+                <div class="transcript" id="transcript" aria-live="polite"></div>
+
+                <div class="approval-slot" id="approvalSlot"></div>
+
+                <div class="console-controls">
+                  <div class="mode-control">
+                    <label for="modeSelect" data-i18n="rig.modeLabel">Approval policy</label>
+                    <select id="modeSelect">
+                      <option value="always-ask" data-i18n="rig.modeAsk">Always ask</option>
+                      <option value="auto-safe" selected data-i18n="rig.modeSafe">Auto-safe (default)</option>
+                      <option value="full-approve" data-i18n="rig.modeFull">Full approve</option>
+                    </select>
+                  </div>
+                  <button class="btn btn-solid btn-small" id="runDemo" type="button" data-i18n="rig.run">Run the agent</button>
+                </div>
+              </div>
+
+              <div class="device">
+                <div class="phone" id="phone" data-view="screen">
+                  <!-- Screen view -->
+                  <div class="phone-screen" aria-hidden="true">
+                    <div class="phone-status"><span>9:41</span><span>5G ▮▮▮</span></div>
+                    <div class="phone-app">
+                      <div class="phone-heading">Settings</div>
+                      <div class="phone-search">Search settings</div>
+                      <div class="phone-row" data-node="11">
+                        <span class="icon">◍</span><span>Network &amp; internet</span>
+                      </div>
+                      <div class="phone-row target" data-node="14">
+                        <span class="icon">◉</span><span>Wi-Fi</span>
+                        <span class="row-meta">Home-5G</span>
+                      </div>
+                      <div class="phone-row" data-node="17">
+                        <span class="icon">✦</span><span>Bluetooth</span>
+                      </div>
+                      <div class="phone-row" data-node="20">
+                        <span class="icon">▤</span><span>Display</span>
+                      </div>
+                      <div class="phone-row" data-node="23">
+                        <span class="icon">◫</span><span>Battery</span>
+                      </div>
+                    </div>
+                    <div class="tap-ring" id="tapRing" aria-hidden="true"></div>
+                  </div>
+
+                  <!-- Tree view -->
+                  <div class="phone-tree" aria-hidden="true">
+                    <div class="tree-head">
+                      <span>uiautomator dump</span>
+                      <span>38 nodes</span>
+                    </div>
+                    <pre class="tree-code" id="treeCode"><span class="t-dim">&lt;?xml version="1.0"?&gt;</span>
+<span class="t-tag">&lt;hierarchy</span> <span class="t-attr">rotation</span>=<span class="t-str">"0"</span><span class="t-tag">&gt;</span>
+  <span class="t-tag">&lt;node</span> <span class="t-attr">#11</span> <span class="t-attr">text</span>=<span class="t-str">"Network &amp; internet"</span>
+        <span class="t-attr">bounds</span>=<span class="t-str">"[48,340][1032,470]"</span> <span class="t-tag">/&gt;</span>
+  <span class="tree-row target" data-node="14"><span class="t-tag">&lt;node</span> <span class="t-attr">#14</span> <span class="t-attr">text</span>=<span class="t-str">"Wi-Fi"</span>
+        <span class="t-attr">clickable</span>=<span class="t-str">"true"</span>
+        <span class="t-attr">bounds</span>=<span class="t-str">"[48,490][1032,620]"</span> <span class="t-tag">/&gt;</span></span>
+  <span class="t-tag">&lt;node</span> <span class="t-attr">#17</span> <span class="t-attr">text</span>=<span class="t-str">"Bluetooth"</span> <span class="t-tag">/&gt;</span>
+  <span class="t-tag">&lt;node</span> <span class="t-attr">#20</span> <span class="t-attr">text</span>=<span class="t-str">"Display"</span> <span class="t-tag">/&gt;</span>
+  <span class="t-tag">&lt;node</span> <span class="t-attr">#23</span> <span class="t-attr">text</span>=<span class="t-str">"Battery"</span> <span class="t-tag">/&gt;</span>
+  <span class="t-dim">… 33 more nodes</span>
+<span class="t-tag">&lt;/hierarchy&gt;</span></pre>
+                  </div>
+                </div>
+                <p class="device-caption" id="deviceCaption" data-i18n="rig.caption">Tap Wi-Fi · touch input forwarded over /api/device/control</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CAPABILITIES -->
+      <section class="section" id="features">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="eyebrow" data-i18n="features.eyebrow">Capabilities</p>
+            <h2 data-i18n="features.title">Mirror, inspect, act — with guardrails.</h2>
+            <p class="section-lede" data-i18n="features.lede">
+              Six pieces working as one loop. Nothing is mocked: the browser decodes the real device
+              stream and the agent calls real adb on real hardware.
+            </p>
+          </div>
+
+          <div class="feature-grid">
+            <article class="feature-card">
+              <p class="card-kicker">CAST</p>
+              <h3 data-i18n="f1.title">USB screen mirroring</h3>
+              <p data-i18n="f1.body">
+                The server bootstraps scrcpy through adb forward and streams H.264 to the page. WebCodecs
+                decodes it, and pointer events travel back as touch gestures. No emulator, no vendor
+                driver, no plugins.
+              </p>
+              <p class="card-meta">scrcpy 3.3.3 · /api/device/stream · WebCodecs</p>
+            </article>
+
+            <article class="feature-card">
+              <p class="card-kicker">SENSE</p>
+              <h3 data-i18n="f2.title">An agent that reads the screen</h3>
+              <p data-i18n="f2.body">
+                Before choosing an action, the agent can dump the Android control tree, take a
+                screenshot and check which app is in front. It works from the screen as it actually is,
+                not from guesswork.
+              </p>
+              <p class="card-meta">ui · screenshot · app current</p>
+            </article>
+
+            <article class="feature-card">
+              <p class="card-kicker">ACT</p>
+              <h3 data-i18n="f3.title">Eight tools, one phone</h3>
+              <p data-i18n="f3.body">
+                Tap or long-press a node or coordinate, swipe, type up to 500 characters, send keys,
+                launch or list apps, and fall back to adb shell when nothing else fits.
+              </p>
+              <p class="card-meta">ui · screenshot · tap · swipe · type · key · app · adbShell</p>
+            </article>
+
+            <article class="feature-card feature-card-accent">
+              <p class="card-kicker">GUARD</p>
+              <h3 data-i18n="f4.title">Risk-aware approval gates</h3>
+              <p data-i18n="f4.body">
+                Every tool call is classified read, interactive or high. Pick always-ask, auto-safe
+                (only high-risk confirms) or full-approve. Reject a request and the session stops
+                without touching the device.
+              </p>
+              <p class="card-meta" data-i18n="f4.meta">read / interactive / high · per-run approval</p>
+            </article>
+
+            <article class="feature-card">
+              <p class="card-kicker">THINK</p>
+              <h3 data-i18n="f5.title">Bring your own model</h3>
+              <p data-i18n="f5.body">
+                The Pi SDK drives the agent with thinking enabled. Pick any provider you have keys for —
+                OpenAI-compatible, DeepSeek or Anthropic — from a searchable model list. Reasoning and
+                tool steps fold into a “thinking &amp; actions” block per reply.
+              </p>
+              <p class="card-meta">~/.pi/auth.json · OPENMOBILE_*_API_KEY</p>
+            </article>
+
+            <article class="feature-card">
+              <p class="card-kicker">STAY LOCAL</p>
+              <h3 data-i18n="f6.title">No account, no cloud relay</h3>
+              <p data-i18n="f6.body">
+                The CLI serves the web app and agent API from localhost. Device traffic stays on USB,
+                keys stay on disk, and each conversation is persisted under ~/.open-mobile/sessions so
+                history can be rebuilt.
+              </p>
+              <p class="card-meta">127.0.0.1:4173 · SSE runs · local history</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- LOOP -->
+      <section class="section section-tint" id="loop">
+        <div class="wrap loop-grid">
+          <div class="section-head loop-head">
+            <p class="eyebrow" data-i18n="loop.eyebrow">How it works</p>
+            <h2 data-i18n="loop.title">One loop, five beats.</h2>
+            <p class="section-lede" data-i18n="loop.lede">
+              Each turn is a short, inspectable run over server-sent events. You always see what the
+              agent looked at, what it wants to do, and why.
+            </p>
+            <div class="cli-note">
+              <p class="card-kicker" data-i18n="loop.toolsKicker">THE TOOLSET</p>
+              <div class="chips">
+                <span class="chip">ui</span>
+                <span class="chip">screenshot</span>
+                <span class="chip">tap</span>
+                <span class="chip">swipe</span>
+                <span class="chip">type</span>
+                <span class="chip">key</span>
+                <span class="chip">app</span>
+                <span class="chip chip-strong">adbShell</span>
+              </div>
+              <p class="cli-copy" data-i18n="loop.toolsCopy">
+                Shell commands pass a safety classifier: read-only probes are cheap, input commands
+                are interactive, and anything with shell metacharacters is high risk.
+              </p>
+            </div>
+          </div>
+
+          <ol class="beats">
+            <li>
+              <span class="beat-num">1</span>
+              <div>
+                <h3 data-i18n="beat1.title">Connect</h3>
+                <p data-i18n="beat1.body">
+                  Plug in an Android phone with USB debugging on, pick it from the device list, and the
+                  H.264 stream starts in the browser.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="beat-num">2</span>
+              <div>
+                <h3 data-i18n="beat2.title">Inspect</h3>
+                <p data-i18n="beat2.body">
+                  The agent reads the control tree, captures a screenshot or checks the foreground app
+                  and device state.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="beat-num">3</span>
+              <div>
+                <h3 data-i18n="beat3.title">Decide</h3>
+                <p data-i18n="beat3.body">
+                  The Pi agent thinks with reasoning enabled and proposes the next tool call, with a
+                  plain-language summary.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="beat-num">4</span>
+              <div>
+                <h3 data-i18n="beat4.title">Approve</h3>
+                <p data-i18n="beat4.body">
+                  The risk classifier and approval policy decide whether the call runs immediately or
+                  waits for your yes or no.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="beat-num">5</span>
+              <div>
+                <h3 data-i18n="beat5.title">Act &amp; record</h3>
+                <p data-i18n="beat5.body">
+                  The tool runs through adb, its result feeds back into the loop, and the whole session
+                  is saved locally for history.
+                </p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- WHY -->
+      <section class="section why" id="why">
+        <div class="wrap why-grid">
+          <div class="why-lead">
+            <p class="eyebrow eyebrow-light" data-i18n="why.eyebrow">Why it matters</p>
+            <h2 data-i18n-html="why.title">
+              Automation that can touch reality needs a brake and a paper trail.
+            </h2>
+            <p class="why-statement" data-i18n="why.statement">
+              OpenMobile turns the phone on your desk into an inspectable, automatable surface — one a
+              person stays in charge of.
+            </p>
+          </div>
+          <div class="why-points">
+            <div class="why-point">
+              <h3 data-i18n="why1.title">Test the phone people actually carry</h3>
+              <p data-i18n="why1.body">
+                Emulators miss OEM skins, real sensors and real network conditions. Mirroring a USB
+                device gives QA, support and accessibility audits the truth — in a browser tab.
+              </p>
+            </div>
+            <div class="why-point">
+              <h3 data-i18n="why2.title">Oversight is the feature</h3>
+              <p data-i18n="why2.body">
+                LLM-driven automation is powerful and fallible. Risk classes, per-run approval and
+                plain-language summaries keep a human in the loop exactly where consequences are real.
+              </p>
+            </div>
+            <div class="why-point">
+              <h3 data-i18n="why3.title">Transparent by construction</h3>
+              <p data-i18n="why3.body">
+                Thinking deltas, tool steps and results stay attached to each reply instead of hiding in
+                a log file. You can audit how the agent reached its answer while it happened.
+              </p>
+            </div>
+            <div class="why-point">
+              <h3 data-i18n="why4.title">Open, local, extensible</h3>
+              <p data-i18n="why4.body">
+                No accounts, no relay server, no vendor lock-in. The CLI speaks adb directly and the Pi
+                SDK leaves room for your own tools, prompts and models.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- INSTALL -->
+      <section class="section" id="install">
+        <div class="wrap install-grid">
+          <div>
+            <p class="eyebrow" data-i18n="install.eyebrow">Quick start</p>
+            <h2 data-i18n="install.title">One command to bring the bench up.</h2>
+            <p class="section-lede" data-i18n="install.lede">
+              You need Node.js 20+, adb on your PATH, a Chromium-based browser and an Android phone with
+              USB debugging enabled.
+            </p>
+
+            <div class="terminal" role="group" aria-label="Install commands">
+              <div class="terminal-bar">
+                <span>shell</span>
+                <button class="copy-btn" type="button" data-copy="#installCmd" data-i18n="install.copy">Copy</button>
+              </div>
+              <pre id="installCmd"><span class="t-dim"># clone, build the web app and pack the CLI</span>
+git clone https://github.com/brandonxiang/open-mobile.git
+cd open-mobile
+vp install
+vp run build
+vp link
+
+<span class="t-dim"># start the local server and open the browser</span>
+open-mobile</pre>
+            </div>
+
+            <p class="install-note" data-i18n="install.note">
+              WebCodecs needs a secure context: use http://localhost or http://127.0.0.1, or put HTTPS
+              in front of the server.
+            </p>
+          </div>
+
+          <div class="cli-cards">
+            <div class="cli-card">
+              <code>open-mobile doctor</code>
+              <p data-i18n="install.doctor">Reports Node, web build, Pi models, adb devices, port and update state.</p>
+            </div>
+            <div class="cli-card">
+              <code>open-mobile update</code>
+              <p data-i18n="install.update">Upgrades from git or your package manager, and warns when you fall behind upstream.</p>
+            </div>
+            <div class="cli-card">
+              <code>open-mobile --port 4173 --host 127.0.0.1</code>
+              <p data-i18n="install.flags">Pick a port or bind host. Serving also prints where the web app and agent API live.</p>
+            </div>
+            <div class="cli-card">
+              <code>VITE_AGENT_MODEL=…</code>
+              <p data-i18n="install.model">Set the default model at build time; the sidebar picker overrides it per browser.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div class="footer-brand">
+          <img src="./logo.svg" alt="" width="26" height="26" />
+          <div>
+            <strong>OpenMobile</strong>
+            <p data-i18n="footer.tagline">Mirror a real Android device. Keep the agent on a leash.</p>
+          </div>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="https://github.com/brandonxiang/open-mobile" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://github.com/brandonxiang/open-mobile#readme" target="_blank" rel="noreferrer" data-i18n="footer.readme">README</a>
+          <a href="https://github.com/brandonxiang/open-mobile/issues" target="_blank" rel="noreferrer" data-i18n="footer.issues">Issues</a>
+          <a href="https://www.npmjs.com/package/@earendil-works/pi-coding-agent" target="_blank" rel="noreferrer">Pi SDK</a>
+        </nav>
+      </div>
+    </footer>
+
+    <script src="./app.js" type="module"></script>
+  </body>
+</html>
