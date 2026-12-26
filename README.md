@@ -1,5 +1,7 @@
 # OpenMobile
 
+Website: [brandonxiang.github.io/open-mobile](https://brandonxiang.github.io/open-mobile/)
+
 OpenMobile is a React + Vite+ web app for casting an Android device over USB into a browser-style review surface. The local Node sidecar owns the device: it drives `adb` directly and bootstraps `scrcpy`, forwarding the H.264 stream to the page over `/api/device/stream`. The page only decodes the stream with WebCodecs and forwards touch input. The same sidecar runs the AI agent loop with the Pi SDK.
 
 ## Requirements
