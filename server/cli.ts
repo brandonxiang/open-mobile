@@ -3,17 +3,18 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createOpenMobServer } from './http-server';
-import { createAdbClient } from './adb';
-import { CLI_USAGE, DEFAULT_PORT, parseCliArgs } from './cli-args';
-import { resolveDeviceSerial } from './device-context';
-import { formatDoctorReport, runDoctor } from './doctor';
-import { listMemories, readMemory } from './memory-store';
-import { replayMemoryById } from './replay-engine';
-import { listReplayRuns } from './replay-history';
-import { formatSchedule } from './schedule';
-import { runUpdate } from './update';
-import { checkForUpdate, updateCheckDisabled } from './update-check';
+import { createOpenMobServer } from './http/server';
+import { createAdbClient } from './device/adb';
+import { localeFromEnv, localizeErrorMessage, t } from './i18n';
+import { CLI_USAGE, DEFAULT_PORT, parseCliArgs } from './cli/args';
+import { resolveDeviceSerial } from './device/device-context';
+import { formatDoctorReport, runDoctor } from './cli/doctor';
+import { listMemories, readMemory } from './memory/memory-store';
+import { replayMemoryById } from './memory/replay-engine';
+import { listReplayRuns } from './memory/replay-history';
+import { formatSchedule } from './memory/schedule';
+import { runUpdate } from './cli/update';
+import { checkForUpdate, updateCheckDisabled } from './cli/update-check';
 
 const MAX_PORT_ATTEMPTS = 10;
 
@@ -80,6 +81,7 @@ function listen(server: ReturnType<typeof createOpenMobServer>, host: string, po
 }
 
 export async function runCli(argv: string[] = process.argv.slice(2)) {
+  const locale = localeFromEnv(process.env);
   let options;
   try {
     options = parseCliArgs(argv);
@@ -112,6 +114,7 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
       currentVersion: version,
       packageName: name,
       rootDir: projectRoot(),
+      locale,
     });
     console.log(formatDoctorReport(report));
     if (!report.ok) {
@@ -125,6 +128,7 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
       packageName: name,
       currentVersion: version,
       rootDir: projectRoot(),
+      locale,
     });
     console.log(outcome.message);
     if (outcome.status === 'failed') {
@@ -136,19 +140,32 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
   if (options.command === 'memories') {
     const memories = listMemories();
     if (memories.length === 0) {
-      console.log('还没有保存的记忆。');
+      console.log(t(locale, 'cli.noMemories'));
       return;
     }
     for (const memory of memories) {
       const lastRun = listReplayRuns(memory.id)[0];
       const last = lastRun
-        ? `${lastRun.status === 'ok' ? '成功' : '失败'}（${lastRun.finishedAt}）`
-        : '未运行';
+        ? t(locale, 'cli.lastRun', {
+            status: t(locale, lastRun.status === 'ok' ? 'cli.runOk' : 'cli.runFailed'),
+            time: lastRun.finishedAt,
+          })
+        : t(locale, 'cli.neverRun');
       const schedule = memory.schedule?.enabled
-        ? `${formatSchedule(memory.schedule)}，下次 ${memory.nextRunAt ?? '待定'}`
-        : '未调度';
+        ? t(locale, 'cli.scheduleSuffix', {
+            schedule: formatSchedule(memory.schedule, locale),
+            next: memory.nextRunAt ?? t(locale, 'cli.schedulePending'),
+          })
+        : t(locale, 'cli.unscheduled');
       console.log(
-        `${memory.id}  ${memory.name}  [${memory.source}]  ${memory.steps.length} 步  上次：${last}  ${schedule}`,
+        t(locale, 'cli.memoryLine', {
+          id: memory.id,
+          name: memory.name,
+          source: memory.source,
+          steps: memory.steps.length,
+          last,
+          schedule,
+        }),
       );
     }
     return;
@@ -157,13 +174,13 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
   if (options.command === 'replay') {
     const memoryId = options.target;
     if (!memoryId) {
-      console.error('openmob: replay 需要记忆 id：openmob replay <memory-id>');
+      console.error(t(locale, 'cli.replayNeedsId'));
       process.exitCode = 1;
       return;
     }
     const memory = readMemory(memoryId);
     if (!memory) {
-      console.error(`openmob: 记忆不存在：${memoryId}`);
+      console.error(t(locale, 'cli.memoryNotFound', { id: memoryId }));
       process.exitCode = 1;
       return;
     }
@@ -172,7 +189,7 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
     try {
       serial = await resolveDeviceSerial(adb, options.serial);
     } catch (error) {
-      console.error(`openmob: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(`openmob: ${localizeErrorMessage(error, locale)}`);
       process.exitCode = 1;
       return;
     }
@@ -188,9 +205,14 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
       console.log(`${mark} ${step.index + 1}. ${step.title}${suffix} (${step.durationMs}ms)`);
     }
     if (run.status === 'ok') {
-      console.log(`记忆「${memory.name}」回放成功（${run.steps.length} 步）`);
+      console.log(t(locale, 'cli.replayOk', { name: memory.name, count: run.steps.length }));
     } else {
-      console.error(`记忆「${memory.name}」回放失败：${run.error ?? '未知错误'}`);
+      console.error(
+        t(locale, 'cli.replayFailed', {
+          name: memory.name,
+          error: run.error ?? t(locale, 'cli.unknownError'),
+        }),
+      );
       process.exitCode = 1;
     }
     return;
@@ -243,9 +265,9 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
       if (!result.updateAvailable) return;
 
       const detail = result.latest
-        ? `有新版本 v${result.latest}`
-        : `落后上游 ${result.behind} 个提交`;
-      console.log(`  ⬆  ${detail}（当前 v${result.current}），运行 openmob update 升级`);
+        ? t(locale, 'cli.newVersion', { latest: result.latest })
+        : t(locale, 'cli.behindUpstream', { behind: result.behind ?? 0 });
+      console.log(t(locale, 'cli.updateNotice', { detail, current: result.current }));
       console.log('');
     });
   }

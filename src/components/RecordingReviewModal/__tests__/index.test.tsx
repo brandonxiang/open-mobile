@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vite-plus/test';
-import type { Memory } from '../../../../server/memory-model';
+import type { Memory } from '../../../../server/memory/memory-model';
 import { RecordingReviewModal } from '../index';
 
 const REL_BOUNDS = { left: 0.1, top: 0.2, right: 0.9, bottom: 0.3 };

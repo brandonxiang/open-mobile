@@ -1,8 +1,14 @@
-import type { Memory, MemorySource, MemoryStepInput, ScreenSize } from '../../server/memory-model';
-import type { MemorySchedule } from '../../server/schedule';
-import type { ReplayRunResult } from '../../server/replay-history';
-import type { ReplayRunSnapshot } from '../../server/replay-runs';
-import type { UiNode } from '../../server/ui-tree';
+import type {
+  Memory,
+  MemorySource,
+  MemoryStepInput,
+  ScreenSize,
+} from '../../server/memory/memory-model';
+import type { MemorySchedule } from '../../server/memory/schedule';
+import type { ReplayRunResult } from '../../server/memory/replay-history';
+import type { ReplayRunSnapshot } from '../../server/memory/replay-runs';
+import type { UiNode } from '../../server/device/ui-tree';
+import { getLocale, translate } from '@/i18n';
 
 export interface DeviceUiSnapshot {
   nodes: UiNode[];
@@ -28,10 +34,14 @@ async function requestJson<T extends { error?: string }>(
   url: string,
   init?: RequestInit,
 ): Promise<T> {
-  const response = await fetch(url, init);
+  const headers = new Headers(init?.headers);
+  headers.set('x-openmob-locale', getLocale());
+  const response = await fetch(url, { ...init, headers });
   const payload = (await response.json().catch(() => undefined)) as T | undefined;
   if (!response.ok || !payload || payload.error) {
-    throw new Error(payload?.error || `请求失败（${response.status}）`);
+    throw new Error(
+      payload?.error || translate('memoryApi.requestFailed', { status: response.status }),
+    );
   }
   return payload;
 }
@@ -173,7 +183,7 @@ export async function runMemory(
     `/api/memories/${encodeURIComponent(id)}/run`,
     jsonInit('POST', body),
   );
-  if (!payload.run) throw new Error('回放没有返回结果');
+  if (!payload.run) throw new Error(translate('memoryApi.noRunResult'));
   return payload.run;
 }
 
@@ -202,7 +212,7 @@ export async function startMemoryRun(
     `/api/memories/${encodeURIComponent(id)}/runs`,
     jsonInit('POST', body),
   );
-  if (!payload.run) throw new Error('回放没有返回结果');
+  if (!payload.run) throw new Error(translate('memoryApi.noRunResult'));
   return payload.run;
 }
 
@@ -210,7 +220,7 @@ export async function getMemoryRun(id: string, runId: string): Promise<ReplayRun
   const payload = await requestJson<{ ok: boolean; run?: ReplayRunSnapshot; error?: string }>(
     `/api/memories/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}`,
   );
-  if (!payload.run) throw new Error('运行记录不存在');
+  if (!payload.run) throw new Error(translate('memoryApi.runNotFound'));
   return payload.run;
 }
 

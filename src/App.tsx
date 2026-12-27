@@ -16,7 +16,9 @@ import { Conversations } from '@ant-design/x';
 import type { ConversationItemType } from '@ant-design/x';
 import { XProvider } from '@ant-design/x';
 import { ConfigProvider, Input, Modal, Select, Tooltip } from 'antd';
-import { APPROVAL_MODE_LABELS, APPROVAL_MODES } from '@/agent/types';
+import enUS from 'antd/locale/en_US';
+import zhCN from 'antd/locale/zh_CN';
+import { APPROVAL_MODES } from '@/agent/types';
 import type { AgentChatMessage, ApprovalMode } from '@/agent/types';
 import {
   DEFAULT_AGENT_PROVIDER_CONFIG,
@@ -35,7 +37,7 @@ import { MemoryDetail } from '@/components/MemoryDetail';
 import { MemoryList } from '@/components/MemoryList';
 import type { MemoryListItem } from '@/components/MemoryList';
 import { RecordingReviewModal } from '@/components/RecordingReviewModal';
-import { PhoneStage, phaseCopy } from '@/components/PhoneStage';
+import { PhoneStage, phaseLabel } from '@/components/PhoneStage';
 import { useAgentRun } from '@/hooks/useAgentRun';
 import { useAgentRecording } from '@/hooks/useAgentRecording';
 import { useMemoryRecorder } from '@/hooks/useMemoryRecorder';
@@ -60,19 +62,11 @@ import {
   listMemories,
   listMemoryRuns,
 } from '@/services/memoryApi';
-import type { Memory } from '../server/memory-model';
+import { translate, useI18n, type MessageKey } from '@/i18n';
+import type { Memory } from '../server/memory/memory-model';
 import './styles/App.scss';
 
 // ---- 常量 ----
-
-const initialMessages: ReviewMessage[] = [
-  {
-    key: 'intro',
-    role: 'ai',
-    content:
-      '先连接一台开启 USB 调试的 Android 手机，或启动一台 Android 模拟器。右侧会把真实屏幕投到浏览器 canvas；我用 adb 操作设备时会先思考、过程中只显示折叠的操作块，最后只把答复留在对话里。',
-  },
-];
 
 const DEFAULT_ASSISTANT_WIDTH = 460;
 const DEFAULT_ASSISTANT_WIDTH_RATIO = 0.5;
@@ -84,6 +78,12 @@ const SHELL_COLUMN_GAP = 0;
 const COLLAPSED_RAIL_WIDTH = 52;
 const SIDEBAR_WIDTH = 240;
 const DEFAULT_CONVERSATION_LABEL = '新对话';
+
+const APPROVAL_LABEL_KEYS: Record<(typeof APPROVAL_MODES)[number], MessageKey> = {
+  'always-ask': 'approval.always-ask',
+  'auto-safe': 'approval.auto-safe',
+  'full-approve': 'approval.full-approve',
+};
 
 // ---- 会话类型 ----
 
@@ -197,9 +197,10 @@ function resetAgentConversation(conversationId: string) {
 // ---- App ----
 
 function App() {
+  const { t, locale, setLocale } = useI18n();
   const [inputValue, setInputValue] = useState('');
   const [phase, setPhase] = useState<AndroidCastPhase>('idle');
-  const [phaseDetail, setPhaseDetail] = useState('准备连接 Android 设备');
+  const [phaseDetail, setPhaseDetail] = useState(() => translate('app.phase.ready'));
   const [session, setSession] = useState<AndroidCastSession>();
   const [deviceInfo, setDeviceInfo] = useState<AndroidCastDeviceInfo>();
   const [devices, setDevices] = useState<DeviceListEntry[]>([]);
@@ -297,8 +298,13 @@ function App() {
 
   // 显示消息 = 当前会话历史 + intro
   const messages = useMemo(() => {
-    return [...initialMessages, ...(activeConv?.history ?? [])];
-  }, [activeConv?.history]);
+    const intro: ReviewMessage = { key: 'intro', role: 'ai', content: t('app.intro') };
+    return [intro, ...(activeConv?.history ?? [])];
+  }, [activeConv?.history, t]);
+
+  useEffect(() => {
+    document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
+  }, [locale]);
 
   // 会话列表持久化（只存元信息，历史从服务端 pi session 恢复）
   useEffect(() => {
@@ -435,7 +441,7 @@ function App() {
       items: [
         {
           key: 'rename',
-          label: '重命名',
+          label: t('app.menu.rename'),
           icon: <EditOutlined />,
           onClick: () => {
             const found = conversations.find((c) => c.key === conv.key);
@@ -444,24 +450,24 @@ function App() {
         },
         {
           key: 'delete',
-          label: '删除',
+          label: t('app.menu.delete'),
           icon: <DeleteOutlined />,
           danger: true,
           onClick: () => handleDeleteConversation(conv as unknown as ConversationData),
         },
       ],
     }),
-    [conversations, handleRenameStart, handleDeleteConversation],
+    [conversations, handleRenameStart, handleDeleteConversation, t],
   );
 
   const conversationItems: ConversationItemType[] = useMemo(
     () =>
       conversations.map((c) => ({
         key: c.key,
-        label: c.label,
+        label: c.label === DEFAULT_CONVERSATION_LABEL ? t('app.newChat') : c.label,
         icon: <MessageOutlined />,
       })),
-    [conversations],
+    [conversations, t],
   );
 
   // ---- 加载 pi slash 命令与可用模型 ----
@@ -520,7 +526,7 @@ function App() {
   useEffect(() => {
     if (!support.supported) {
       setPhase('unsupported');
-      setPhaseDetail(support.reason ?? '当前浏览器环境不支持 Android 投屏。');
+      setPhaseDetail(support.reason ?? translate('app.phase.unsupported'));
     }
   }, [support.reason, support.supported]);
 
@@ -556,7 +562,7 @@ function App() {
 
   const updatePhase = (nextPhase: AndroidCastPhase, detail?: string) => {
     setPhase(nextPhase);
-    setPhaseDetail(detail ?? phaseCopy[nextPhase]);
+    setPhaseDetail(detail ?? phaseLabel(nextPhase, t));
   };
 
   const refreshDevices = useCallback(async () => {
@@ -641,7 +647,7 @@ function App() {
       setSession(undefined);
       setDeviceInfo(undefined);
       setVideoSize(undefined);
-      updatePhase('idle', '已断开 Android 投屏');
+      updatePhase('idle', translate('app.phase.disconnected'));
       await activeSession.close();
       void refreshDevices();
       return;
@@ -811,7 +817,7 @@ function App() {
   const checks = [
     {
       label: 'ADB',
-      value: session ? 'authorized' : phaseCopy[phase],
+      value: session ? 'authorized' : phaseLabel(phase, t),
       ok: Boolean(session),
     },
     {
@@ -849,6 +855,7 @@ function App() {
 
   return (
     <ConfigProvider
+      locale={locale === 'zh' ? zhCN : enUS}
       theme={{
         token: {
           colorPrimary: '#18b47d',
@@ -875,7 +882,7 @@ function App() {
           {/* 左侧会话侧栏 */}
           <aside
             className={`conversations-sidebar${isSidebarCollapsed ? ' is-collapsed' : ''}`}
-            aria-label="会话列表"
+            aria-label={t('app.sidebarAria')}
           >
             <div className="sidebar-header">
               <span className="brand" title="OpenMob">
@@ -885,7 +892,7 @@ function App() {
             </div>
 
             {!isSidebarCollapsed ? (
-              <div className="sidebar-tabs" role="tablist" aria-label="侧栏视图">
+              <div className="sidebar-tabs" role="tablist" aria-label={t('app.sidebarViews')}>
                 <button
                   type="button"
                   role="tab"
@@ -893,7 +900,7 @@ function App() {
                   className={`sidebar-tab${sidebarTab === 'chats' ? ' is-active' : ''}`}
                   onClick={() => setSidebarTab('chats')}
                 >
-                  对话
+                  {t('app.tabChats')}
                 </button>
                 <button
                   type="button"
@@ -902,21 +909,21 @@ function App() {
                   className={`sidebar-tab${sidebarTab === 'memories' ? ' is-active' : ''}`}
                   onClick={() => setSidebarTab('memories')}
                 >
-                  记忆
+                  {t('app.tabMemories')}
                 </button>
               </div>
             ) : null}
 
             {sidebarTab === 'chats' ? (
-              <Tooltip title={isSidebarCollapsed ? '新建会话' : undefined}>
+              <Tooltip title={isSidebarCollapsed ? t('app.newConversation') : undefined}>
                 <button
                   type="button"
                   className={`new-thread-btn${isSidebarCollapsed ? ' is-rail' : ''}`}
-                  aria-label="新建会话"
+                  aria-label={t('app.newConversation')}
                   onClick={handleNewConversation}
                 >
                   <PlusOutlined />
-                  {!isSidebarCollapsed ? <span>新对话</span> : null}
+                  {!isSidebarCollapsed ? <span>{t('app.newChat')}</span> : null}
                 </button>
               </Tooltip>
             ) : null}
@@ -941,17 +948,17 @@ function App() {
             </div>
 
             <div className="sidebar-footer">
-              <Tooltip title="设置">
+              <Tooltip title={t('app.settings')}>
                 <button
                   type="button"
                   className="sidebar-setting-btn"
-                  aria-label="打开设置"
+                  aria-label={t('app.openSettings')}
                   onClick={() => setSettingsOpen(true)}
                 >
                   <SettingOutlined />
                 </button>
               </Tooltip>
-              {!isSidebarCollapsed ? <span>设置</span> : null}
+              {!isSidebarCollapsed ? <span>{t('app.settings')}</span> : null}
             </div>
           </aside>
 
@@ -967,13 +974,10 @@ function App() {
                 }}
               />
             ) : (
-              <section className="assistant-pane memory-pane" aria-label="记忆详情">
+              <section className="assistant-pane memory-pane" aria-label={t('memory.detailAria')}>
                 <div className="memory-placeholder">
-                  <h1>记忆</h1>
-                  <p>
-                    在右侧手机画面上点「开始录制」记录手动操作，或在对话里点「开始 Agent 录制」记录
-                    Agent 的一轮操作。保存后在这里查看步骤、立即运行和定时计划。
-                  </p>
+                  <h1>{t('app.memoryPlaceholderTitle')}</h1>
+                  <p>{t('app.memoryPlaceholderBody')}</p>
                 </div>
               </section>
             )
@@ -994,7 +998,11 @@ function App() {
               prompts={agentPrompts}
               runStatus={agentRun.status}
               sidebarCollapsed={isSidebarCollapsed}
-              title={activeConv?.label ?? DEFAULT_CONVERSATION_LABEL}
+              title={
+                activeConv?.label === DEFAULT_CONVERSATION_LABEL
+                  ? t('app.defaultConversation')
+                  : activeConv?.label
+              }
               inputDisabled={recordingActive}
               agentRecording={{
                 active: agentRecording.status.active,
@@ -1015,7 +1023,7 @@ function App() {
             type="button"
             role="separator"
             className={`conversation-resizer${isResizingAssistant ? ' is-dragging' : ''}`}
-            aria-label="调整左侧对话栏宽度"
+            aria-label={t('app.resizer')}
             aria-orientation="vertical"
             aria-valuemin={MIN_ASSISTANT_WIDTH}
             aria-valuemax={Math.round(assistantMaxWidth)}
@@ -1029,8 +1037,8 @@ function App() {
           />
 
           {isPhonePaneCollapsed ? (
-            <aside className="target-pane is-collapsed" aria-label="手机面板">
-              <Tooltip title={`手机面板：${phaseCopy[phase]}`}>
+            <aside className="target-pane is-collapsed" aria-label={t('app.phonePane')}>
+              <Tooltip title={t('app.phonePanelTitle', { phase: phaseLabel(phase, t) })}>
                 <span className={`rail-indicator${session ? ' is-live' : ''}`}>
                   <MobileOutlined />
                 </span>
@@ -1084,28 +1092,28 @@ function App() {
 
       {/* 重命名弹窗 */}
       <Modal
-        title="重命名会话"
+        title={t('app.renameConversation')}
         open={renameTarget !== null}
         onOk={handleRenameConfirm}
         onCancel={() => {
           setRenameTarget(null);
           setRenameValue('');
         }}
-        okText="确认"
-        cancelText="取消"
+        okText={t('common.confirm')}
+        cancelText={t('common.cancel')}
       >
         <Input
           value={renameValue}
           onChange={(e) => setRenameValue(e.target.value)}
           onPressEnter={handleRenameConfirm}
-          placeholder="输入会话名称"
+          placeholder={t('app.renamePlaceholder')}
           autoFocus
         />
       </Modal>
 
       {/* 设置弹窗 */}
       <Modal
-        title="AI 设置"
+        title={t('app.settingsTitle')}
         open={settingsOpen}
         onOk={() => {
           handleProviderConfigChange({
@@ -1125,12 +1133,12 @@ function App() {
           setSettingsModel(providerConfig.model);
           setSettingsApproval(providerConfig.approval);
         }}
-        okText="保存"
-        cancelText="取消"
+        okText={t('common.save')}
+        cancelText={t('common.cancel')}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 8 }}>
           <label className="provider-label" style={{ margin: 0 }} htmlFor="agent-model">
-            模型
+            {t('app.model')}
           </label>
           <Select
             id="agent-model"
@@ -1141,13 +1149,13 @@ function App() {
             value={settingsModel || undefined}
             options={modelOptions}
             onChange={(value: string) => setSettingsModel(value)}
-            notFoundContent="没有可用的模型，请先在终端运行 pi 配置凭据"
+            notFoundContent={t('app.modelPlaceholder')}
           />
           <span style={{ color: 'var(--color-text-soft)', fontSize: 12, lineHeight: 1.5 }}>
-            模型列表来自本机 pi 的可用模型（凭据在 ~/.pi 或环境变量里配置）。格式为 provider/model。
+            {t('app.modelHint')}
           </span>
           <label className="provider-label" style={{ margin: 0 }} htmlFor="agent-approval">
-            操作确认
+            {t('app.approval')}
           </label>
           <Select
             id="agent-approval"
@@ -1155,13 +1163,26 @@ function App() {
             value={settingsApproval}
             options={APPROVAL_MODES.map((mode) => ({
               value: mode,
-              label: APPROVAL_MODE_LABELS[mode],
+              label: t(APPROVAL_LABEL_KEYS[mode]),
             }))}
             onChange={(value: ApprovalMode) => setSettingsApproval(value)}
           />
           <span style={{ color: 'var(--color-text-soft)', fontSize: 12, lineHeight: 1.5 }}>
-            只读操作（读取控件树、截屏、发起查询）不会询问；只自动执行的模式请谨慎开启。
+            {t('app.approvalHint')}
           </span>
+          <label className="provider-label" style={{ margin: 0 }} htmlFor="app-language">
+            {t('app.language')}
+          </label>
+          <Select
+            id="app-language"
+            aria-label={t('app.language')}
+            value={locale}
+            options={[
+              { value: 'zh', label: '中文' },
+              { value: 'en', label: 'English' },
+            ]}
+            onChange={(next: 'zh' | 'en') => setLocale(next)}
+          />
         </div>
       </Modal>
     </ConfigProvider>

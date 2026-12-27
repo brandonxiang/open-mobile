@@ -16,6 +16,7 @@ import type { BubbleItemType } from '@ant-design/x';
 import { Button, Space, Tooltip } from 'antd';
 import { Alert } from 'antd';
 import type { AgentApprovalRequest, AgentRunStatus } from '@/agent/types';
+import { useI18n, type MessageKey, type TranslateFn } from '@/i18n';
 
 // SuggestionItem 类型来自 @ant-design/x，但 barrel export 未导出，本地定义
 interface SuggestionItem {
@@ -72,10 +73,10 @@ export interface AgentRecordingBarState {
   lastSaved?: { name: string; stepCount: number };
 }
 
-const RISK_LABELS: Record<string, string> = {
-  read: '只读',
-  interactive: '交互操作',
-  high: '高风险',
+const RISK_KEYS: Record<string, MessageKey> = {
+  read: 'agent.risk.read',
+  interactive: 'agent.risk.interactive',
+  high: 'agent.risk.high',
 };
 
 // ---- pi 内置命令 id → icon 映射 ----
@@ -112,11 +113,16 @@ const COMMAND_ACTIONS: Record<string, 'submit' | 'clear' | 'new' | 'fill'> = {
   '/name': 'fill',
 };
 
-function buildSuggestionItems(prompts: PromptTemplate[], filterText: string): SuggestionItem[] {
+function buildSuggestionItems(
+  prompts: PromptTemplate[],
+  filterText: string,
+  t: TranslateFn,
+): SuggestionItem[] {
   const allItems: SuggestionItem[] = prompts.map((p) => ({
     label: p.argumentHint ? `${p.name} ${p.argumentHint}` : p.name,
     value: p.name,
-    description: p.description || (p.filePath ? `来自 ${p.filePath}` : undefined),
+    description:
+      p.description || (p.filePath ? t('agent.promptFrom', { path: p.filePath }) : undefined),
     icon: COMMAND_ICONS[p.name] ?? <FormOutlined />,
   }));
 
@@ -161,6 +167,7 @@ export function AgentConversation({
   onStopAgentRecording,
   onDiscardAgentRecording,
 }: AgentConversationProps) {
+  const { t } = useI18n();
   const isRunning =
     runStatus === 'thinking' ||
     runStatus === 'executing-tool' ||
@@ -216,11 +223,17 @@ export function AgentConversation({
     <section className="assistant-pane" aria-label="AI review conversation">
       <header className="thread-header">
         {onToggleSidebar ? (
-          <Tooltip title={sidebarCollapsed ? '展开会话栏 (⌘B)' : '收起会话栏 (⌘B)'}>
+          <Tooltip
+            title={
+              sidebarCollapsed
+                ? t('agent.expandSidebarShortcut')
+                : t('agent.collapseSidebarShortcut')
+            }
+          >
             <button
               type="button"
               className="icon-btn thread-toggle-btn"
-              aria-label={sidebarCollapsed ? '展开会话栏' : '收起会话栏'}
+              aria-label={sidebarCollapsed ? t('agent.expandSidebar') : t('agent.collapseSidebar')}
               onClick={onToggleSidebar}
             >
               <LeftSquareOutlined />
@@ -229,14 +242,14 @@ export function AgentConversation({
         ) : null}
         <div className="thread-heading">
           <h1 className="thread-title" title={title}>
-            {title ?? '新对话'}
+            {title ?? t('agent.titleFallback')}
           </h1>
           {onRenameTitle ? (
-            <Tooltip title="重命名话题">
+            <Tooltip title={t('agent.renameTopic')}>
               <button
                 type="button"
                 className="icon-btn thread-rename-btn"
-                aria-label="重命名话题"
+                aria-label={t('agent.renameTopic')}
                 onClick={onRenameTitle}
               >
                 <EditOutlined />
@@ -246,11 +259,15 @@ export function AgentConversation({
         </div>
         <span className="thread-header-spacer" />
         {onTogglePhonePane ? (
-          <Tooltip title={phonePaneCollapsed ? '展开手机面板 (⌘⌥B)' : '收起手机面板 (⌘⌥B)'}>
+          <Tooltip
+            title={
+              phonePaneCollapsed ? t('agent.expandPhoneShortcut') : t('agent.collapsePhoneShortcut')
+            }
+          >
             <button
               type="button"
               className="icon-btn thread-toggle-btn"
-              aria-label={phonePaneCollapsed ? '展开手机面板' : '收起手机面板'}
+              aria-label={phonePaneCollapsed ? t('agent.expandPhone') : t('agent.collapsePhone')}
               onClick={onTogglePhonePane}
             >
               <RightSquareOutlined />
@@ -272,19 +289,23 @@ export function AgentConversation({
             className="approval-card"
             type="warning"
             showIcon
-            title={`需要你确认：${pendingApproval.summary}`}
+            title={t('agent.approvalTitle', { summary: pendingApproval.summary })}
             description={
               <div className="approval-detail">
                 <span>
-                  工具 {pendingApproval.tool.name} · 风险{' '}
-                  {RISK_LABELS[pendingApproval.risk] ?? pendingApproval.risk}
+                  {t('agent.approvalDetail', {
+                    tool: pendingApproval.tool.name,
+                    risk: RISK_KEYS[pendingApproval.risk]
+                      ? t(RISK_KEYS[pendingApproval.risk]!)
+                      : pendingApproval.risk,
+                  })}
                 </span>
                 <Space size={8}>
                   <Button size="small" type="primary" onClick={() => onRespondApproval?.(true)}>
-                    允许执行
+                    {t('agent.approve')}
                   </Button>
                   <Button size="small" danger onClick={() => onRespondApproval?.(false)}>
-                    拒绝
+                    {t('agent.reject')}
                   </Button>
                 </Space>
               </div>
@@ -296,17 +317,19 @@ export function AgentConversation({
           <div
             className={`record-bar agent-record-bar${agentRecording.active ? ' is-recording' : ''}`}
             role="group"
-            aria-label="Agent 录制"
+            aria-label={t('agent.recordingGroup')}
           >
             {agentRecording.active ? (
               <>
                 <span className="record-dot" aria-hidden />
-                <span className="record-label">Agent 录制中 · {agentRecording.stepCount} 步</span>
+                <span className="record-label">
+                  {t('agent.recordingActive', { count: agentRecording.stepCount })}
+                </span>
                 <Button size="small" type="primary" onClick={onStopAgentRecording}>
-                  结束录制
+                  {t('agent.stopRecording')}
                 </Button>
                 <Button size="small" danger onClick={onDiscardAgentRecording}>
-                  丢弃
+                  {t('agent.discardRecording')}
                 </Button>
               </>
             ) : (
@@ -317,12 +340,15 @@ export function AgentConversation({
                   disabled={agentRecording.startDisabled || agentRecording.busy}
                   loading={agentRecording.busy}
                 >
-                  开始 Agent 录制
+                  {t('agent.startRecording')}
                 </Button>
                 <span className="record-hint">
                   {agentRecording.lastSaved
-                    ? `已保存「${agentRecording.lastSaved.name}」共 ${agentRecording.lastSaved.stepCount} 步`
-                    : '记录本轮对话里的手机操作（仅 Agent 来源）'}
+                    ? t('agent.recordingSaved', {
+                        name: agentRecording.lastSaved.name,
+                        count: agentRecording.lastSaved.stepCount,
+                      })
+                    : t('agent.recordingHint')}
                 </span>
               </>
             )}
@@ -331,7 +357,7 @@ export function AgentConversation({
 
         {prompts.length > 0 ? (
           <Suggestion
-            items={(info?: string) => buildSuggestionItems(prompts, info || inputValue)}
+            items={(info?: string) => buildSuggestionItems(prompts, info || inputValue, t)}
             onSelect={handleSuggestionSelect}
           >
             {({ onTrigger, onKeyDown, open: _open }) => {
@@ -342,9 +368,7 @@ export function AgentConversation({
                   className="review-sender"
                   value={inputValue}
                   placeholder={
-                    inputDisabled
-                      ? '手动录制中，结束录制后才能发送消息'
-                      : '输入 / 唤起快捷命令，或直接描述审查目标'
+                    inputDisabled ? t('agent.composerLocked') : t('agent.composerWithPrompts')
                   }
                   disabled={inputDisabled || undefined}
                   submitType="enter"
@@ -360,9 +384,11 @@ export function AgentConversation({
 
                     return (
                       <>
-                        <components.ClearButton aria-label="清空" />
-                        <Tooltip title={isRunning ? '停止当前审查' : '发送给审查助手'}>
-                          <ActionButton aria-label={isRunning ? '停止' : '发送'} />
+                        <components.ClearButton aria-label={t('agent.clear')} />
+                        <Tooltip title={isRunning ? t('agent.stopRun') : t('agent.sendTo')}>
+                          <ActionButton
+                            aria-label={isRunning ? t('agent.stop') : t('agent.send')}
+                          />
                         </Tooltip>
                       </>
                     );
@@ -376,11 +402,7 @@ export function AgentConversation({
           <Sender
             className="review-sender"
             value={inputValue}
-            placeholder={
-              inputDisabled
-                ? '手动录制中，结束录制后才能发送消息'
-                : '输入审查目标，例如：检查支付页按钮和错误态'
-            }
+            placeholder={inputDisabled ? t('agent.composerLocked') : t('agent.composerPlaceholder')}
             disabled={inputDisabled || undefined}
             submitType="enter"
             onChange={(value) => onInputChange(value)}
@@ -392,9 +414,9 @@ export function AgentConversation({
 
               return (
                 <>
-                  <components.ClearButton aria-label="清空" />
-                  <Tooltip title={isRunning ? '停止当前审查' : '发送给审查助手'}>
-                    <ActionButton aria-label={isRunning ? '停止' : '发送'} />
+                  <components.ClearButton aria-label={t('agent.clear')} />
+                  <Tooltip title={isRunning ? t('agent.stopRun') : t('agent.sendTo')}>
+                    <ActionButton aria-label={isRunning ? t('agent.stop') : t('agent.send')} />
                   </Tooltip>
                 </>
               );

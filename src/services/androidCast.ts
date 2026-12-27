@@ -21,6 +21,7 @@ import {
   shell as deviceShell,
   type DeviceListEntry,
 } from './deviceApi';
+import { translate } from '@/i18n';
 
 export type AndroidCastPhase =
   | 'idle'
@@ -109,7 +110,7 @@ export function getAndroidCastSupport(): AndroidCastSupport {
       isSecureContext,
       webCodecs,
       supported: false,
-      reason: '需要通过 localhost 或 HTTPS 打开页面，浏览器才允许 WebCodecs 解码投屏画面。',
+      reason: translate('cast.err.secureContext'),
     };
   }
   if (!webCodecs) {
@@ -117,7 +118,7 @@ export function getAndroidCastSupport(): AndroidCastSupport {
       isSecureContext,
       webCodecs,
       supported: false,
-      reason: '当前浏览器不支持 WebCodecs，无法在页面内硬解 scrcpy 视频流。',
+      reason: translate('cast.err.webCodecs'),
     };
   }
   return { isSecureContext, webCodecs, supported: true };
@@ -155,12 +156,12 @@ export function mapPointerToVideo(
 
 export function formatAndroidCastError(error: unknown) {
   if (error instanceof DOMException && error.name === 'AbortError') {
-    return 'Android 投屏已取消。';
+    return translate('cast.err.cancelled');
   }
   if (error instanceof Error) {
     return error.message;
   }
-  return 'Android 投屏启动失败。';
+  return translate('cast.err.startFailed');
 }
 
 export function pickDeviceToConnect(
@@ -170,10 +171,15 @@ export function pickDeviceToConnect(
   if (preferredSerial) {
     const preferred = devices.find((device) => device.serial === preferredSerial);
     if (!preferred) {
-      throw new Error(`没有找到设备 ${preferredSerial}。`);
+      throw new Error(translate('cast.err.deviceNotFound', { serial: preferredSerial }));
     }
     if (preferred.state !== 'device') {
-      throw new Error(`设备 ${preferredSerial} 当前状态是 ${preferred.state}，无法连接。`);
+      throw new Error(
+        translate('cast.err.deviceState', {
+          serial: preferredSerial,
+          state: preferred.state,
+        }),
+      );
     }
     return preferred;
   }
@@ -181,13 +187,9 @@ export function pickDeviceToConnect(
   if (ready) return ready;
   const unauthorized = devices.find((device) => device.state === 'unauthorized');
   if (unauthorized) {
-    throw new Error(
-      `设备 ${unauthorized.serial} 还没有授权 USB 调试。请在手机或模拟器上确认“允许 USB 调试”后重试。`,
-    );
+    throw new Error(translate('cast.err.unauthorized', { serial: unauthorized.serial }));
   }
-  throw new Error(
-    '没有检测到 Android 设备。请确认手机已通过 USB 连接并开启 USB 调试，或已启动一台模拟器。',
-  );
+  throw new Error(translate('cast.err.noDevice'));
 }
 
 export async function startAndroidCast({
@@ -199,10 +201,10 @@ export async function startAndroidCast({
 }: StartAndroidCastOptions): Promise<AndroidCastSession> {
   const support = getAndroidCastSupport();
   if (!support.supported) {
-    throw new Error(support.reason ?? '当前浏览器环境不支持 Android 投屏。');
+    throw new Error(support.reason ?? translate('cast.err.unsupported'));
   }
 
-  onPhaseChange?.('selecting-device', '查找 Android 设备（USB 或模拟器）');
+  onPhaseChange?.('selecting-device', translate('cast.phase.selecting'));
   const devices = await listDevices();
   const device = pickDeviceToConnect(devices, deviceSerial);
 
@@ -273,7 +275,7 @@ export async function startAndroidCast({
   const deviceInfoPromise = fetchDeviceInfo(device.serial);
 
   try {
-    onPhaseChange?.('pushing-server', '服务端启动 scrcpy 并推送画面');
+    onPhaseChange?.('pushing-server', translate('cast.phase.pushing'));
     const metadata = await streamPromise;
     sessionId = metadata.sessionId;
 
@@ -470,7 +472,7 @@ async function launchAndroidApp(runShell: DeviceShell, target: AndroidAppLaunchT
     }
   }
   if (!appName) {
-    throw new Error('需要提供 app 显示名或 Android package name。');
+    throw new Error(translate('cast.err.needApp'));
   }
   const resolvedPackage = await resolveLaunchablePackage(runShell, appName);
   const launchResult = await tryLaunchPackage(runShell, resolvedPackage);
@@ -490,7 +492,7 @@ async function tryLaunchPackage(runShell: DeviceShell, packageName: string, acti
     return {
       ok: false as const,
       packageName,
-      error: output || `Android 无法启动 ${packageName}。`,
+      error: output || translate('cast.err.launchFailed', { packageName }),
     };
   }
   return {
@@ -522,9 +524,7 @@ async function resolveLaunchablePackage(runShell: DeviceShell, appName: string) 
   if (labelMatch) {
     return labelMatch;
   }
-  throw new Error(
-    `没有找到可启动的 ${appName}。如果显示名无法匹配，请输入 Android package name，例如“打开 com.example.app”。`,
-  );
+  throw new Error(translate('cast.err.appNotResolvable', { appName }));
 }
 
 async function findPackageByLabel(

@@ -18,11 +18,11 @@ import {
   Switch,
   Tooltip,
 } from 'antd';
-import type { Memory, MemoryStep } from '../../../server/memory-model';
-import type { ReplayRunResult } from '../../../server/replay-history';
-import { detectRiskSteps } from '../../../server/recording-cleanup';
-import { formatSchedule, type MemorySchedule, type ScheduleRule } from '../../../server/schedule';
-import type { ReplayRunSnapshot } from '../../../server/replay-runs';
+import type { Memory, MemoryStep } from '../../../server/memory/memory-model';
+import type { ReplayRunResult } from '../../../server/memory/replay-history';
+import { detectRiskSteps } from '../../../server/memory/recording-cleanup';
+import type { MemorySchedule, ScheduleRule } from '../../../server/memory/schedule';
+import type { ReplayRunSnapshot } from '../../../server/memory/replay-runs';
 import {
   cancelMemoryRun,
   deleteMemory as deleteMemoryApi,
@@ -34,8 +34,9 @@ import {
   startMemoryRun,
   updateMemorySchedule,
 } from '@/services/memoryApi';
-import { formatDuration, formatTimestamp } from '@/services/memoryFormat';
+import { describeSchedule, formatDuration, formatTimestamp } from '@/services/memoryFormat';
 import { runStatusLabel, sourceLabel } from '@/components/MemoryList';
+import { useI18n, type MessageKey, type TranslateFn } from '@/i18n';
 
 export interface MemoryDetailProps {
   memoryId: string;
@@ -61,27 +62,13 @@ const DEFAULT_FORM: ScheduleForm = {
   days: [1],
 };
 
-const SCHEDULE_KIND_OPTIONS = [
-  { value: 'interval', label: '每隔 N 分钟' },
-  { value: 'daily', label: '每天' },
-  { value: 'weekly', label: '每周' },
-];
-
 const RUN_POLL_INTERVAL_MS = 400;
 
 function sleep(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
-const WEEKDAY_OPTIONS = [
-  { value: 1, label: '周一' },
-  { value: 2, label: '周二' },
-  { value: 3, label: '周三' },
-  { value: 4, label: '周四' },
-  { value: 5, label: '周五' },
-  { value: 6, label: '周六' },
-  { value: 0, label: '周日' },
-];
+const WEEKDAY_VALUES = [1, 2, 3, 4, 5, 6, 0];
 
 function formFromMemory(memory: Memory | undefined): ScheduleForm {
   const schedule = memory?.schedule;
@@ -123,12 +110,14 @@ function scheduleFromForm(form: ScheduleForm): MemorySchedule {
   };
 }
 
-function stepTargetLabel(step: MemoryStep): string {
+function stepTargetLabel(step: MemoryStep, t: TranslateFn): string {
   const anchor = step.anchor;
   if (anchor) {
-    return anchor.text || anchor.desc || anchor.id || '相对位置节点';
+    return anchor.text || anchor.desc || anchor.id || t('memory.stepTargetRelative');
   }
-  if (step.point) return `坐标 (${step.point.x}, ${step.point.y})`;
+  if (step.point) {
+    return t('memory.stepTargetPoint', { x: step.point.x, y: step.point.y });
+  }
   return step.action.tool;
 }
 
@@ -137,6 +126,16 @@ function errorMessage(error: unknown) {
 }
 
 export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: MemoryDetailProps) {
+  const { t } = useI18n();
+  const scheduleKindOptions = [
+    { value: 'interval', label: t('memory.scheduleKindInterval') },
+    { value: 'daily', label: t('memory.scheduleKindDaily') },
+    { value: 'weekly', label: t('memory.scheduleKindWeekly') },
+  ];
+  const weekdayOptions = WEEKDAY_VALUES.map((value) => ({
+    value,
+    label: t(`weekday.${value}` as MessageKey),
+  }));
   const [memory, setMemory] = useState<Memory | undefined>();
   const [runs, setRuns] = useState<ReplayRunResult[]>([]);
   const [loading, setLoading] = useState(true);
@@ -222,7 +221,7 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
   const handleSaveSchedule = async () => {
     if (!memory) return;
     if (form.kind !== 'interval' && !/^\d{1,2}:\d{2}$/.test(form.at.trim())) {
-      setError('计划时间格式应为 HH:mm');
+      setError(t('memory.error.timeFormat'));
       return;
     }
     setSavingSchedule(true);
@@ -243,7 +242,7 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
     if (!memory) return;
     const name = nameDraft.trim();
     if (!name) {
-      setError('记忆名称不能为空');
+      setError(t('memory.error.nameEmpty'));
       return;
     }
     try {
@@ -303,27 +302,27 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
   const riskHints = memory ? detectRiskSteps(memory.steps) : [];
 
   return (
-    <section className="assistant-pane memory-pane" aria-label="记忆详情">
+    <section className="assistant-pane memory-pane" aria-label={t('memory.detailAria')}>
       <header className="thread-header">
-        <button type="button" className="icon-btn" aria-label="返回记忆列表" onClick={onBack}>
+        <button type="button" className="icon-btn" aria-label={t('memory.back')} onClick={onBack}>
           <ArrowLeftOutlined />
         </button>
         <div className="thread-heading">
-          <h1 className="thread-title">{memory?.name ?? '记忆'}</h1>
+          <h1 className="thread-title">{memory?.name ?? t('memory.untitled')}</h1>
           {memory ? (
             <span className={`memory-source-badge is-${memory.source}`}>
-              {sourceLabel(memory.source)}
+              {sourceLabel(memory.source, t)}
             </span>
           ) : null}
         </div>
         <span className="thread-header-spacer" />
         {memory ? (
           <>
-            <Tooltip title="重命名记忆">
+            <Tooltip title={t('memory.rename')}>
               <Button
                 size="small"
                 type="text"
-                aria-label="重命名记忆"
+                aria-label={t('memory.rename')}
                 icon={<EditOutlined />}
                 onClick={() => {
                   setNameDraft(memory.name);
@@ -332,16 +331,16 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
               />
             </Tooltip>
             <Popconfirm
-              title="删除这条记忆？"
-              okText="删除"
-              cancelText="取消"
+              title={t('memory.deleteConfirm')}
+              okText={t('common.delete')}
+              cancelText={t('common.cancel')}
               onConfirm={() => void handleDeleteMemory()}
             >
               <Button
                 size="small"
                 type="text"
                 danger
-                aria-label="删除记忆"
+                aria-label={t('memory.deleteAria')}
                 icon={<DeleteOutlined />}
                 loading={deleting}
               />
@@ -350,7 +349,7 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
         ) : null}
         {running ? (
           <Button size="small" danger disabled={!liveRun} onClick={() => void handleCancelRun()}>
-            取消运行
+            {t('memory.cancelRun')}
           </Button>
         ) : (
           <Button
@@ -359,7 +358,7 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
             onClick={() => void handleRun()}
             disabled={!memory || memory.steps.length === 0}
           >
-            立即运行
+            {t('memory.runNow')}
           </Button>
         )}
       </header>
@@ -367,31 +366,40 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
       <div className="thread-body memory-body">
         {error ? <Alert type="error" showIcon title={error} /> : null}
         {loading ? (
-          <p className="memory-empty">加载中…</p>
+          <p className="memory-empty">{t('memory.loading')}</p>
         ) : !memory ? (
-          <p className="memory-empty">记忆不存在或已被删除。</p>
+          <p className="memory-empty">{t('memory.notFound')}</p>
         ) : (
           <>
             {liveRun ? (
               <p className="memory-live-status" role="status">
-                正在运行
+                {t('memory.liveRunning')}
                 {typeof liveRun.currentStepIndex === 'number'
-                  ? `：第 ${liveRun.currentStepIndex + 1} 步`
-                  : ''}{' '}
-                · 已完成 {liveRun.steps.filter((step) => step.status === 'ok').length} 步
+                  ? t('memory.liveStepSuffix', { step: liveRun.currentStepIndex + 1 })
+                  : ''}
+                {t('memory.liveDone', {
+                  count: liveRun.steps.filter((step) => step.status === 'ok').length,
+                })}
               </p>
             ) : null}
             {latestRun ? (
               <p className="memory-last-run">
-                上次运行：{runStatusLabel(latestRun)} · {formatTimestamp(latestRun.finishedAt)} ·{' '}
-                {latestRun.steps.length}/{memory.steps.length} 步
+                {t('memory.lastRun', {
+                  status: runStatusLabel(latestRun, t),
+                  time: formatTimestamp(latestRun.finishedAt),
+                  done: latestRun.steps.length,
+                  total: memory.steps.length,
+                })}
               </p>
             ) : null}
 
-            <section className="memory-section" aria-label="动作列表">
-              <h2>动作列表（{memory.steps.length} 步）</h2>
+            <section
+              className="memory-section"
+              aria-label={t('memory.stepsTitle', { count: memory.steps.length })}
+            >
+              <h2>{t('memory.stepsTitle', { count: memory.steps.length })}</h2>
               {memory.steps.length === 0 ? (
-                <p className="memory-empty">这条记忆还没有步骤。</p>
+                <p className="memory-empty">{t('memory.noSteps')}</p>
               ) : (
                 <ol className="memory-steps">
                   {memory.steps.map((step, index) => {
@@ -408,7 +416,7 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
                         <div className="memory-step-main">
                           <span className="memory-step-title">{step.title}</span>
                           <span className="memory-step-meta">
-                            {stepTargetLabel(step)} · {step.action.tool}
+                            {stepTargetLabel(step, t)} · {step.action.tool}
                             {result ? ` · ${formatDuration(result.durationMs)}` : ''}
                           </span>
                           {result?.status === 'failed' && result.error ? (
@@ -416,37 +424,37 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
                           ) : null}
                         </div>
                         <div className="memory-step-actions">
-                          <Tooltip title="上移">
+                          <Tooltip title={t('memory.moveUp')}>
                             <Button
                               size="small"
                               type="text"
-                              aria-label={`上移第 ${index + 1} 步`}
+                              aria-label={t('memory.moveUpAria', { step: index + 1 })}
                               icon={<ArrowUpOutlined />}
                               disabled={index === 0 || editingSteps}
                               onClick={() => moveStep(index, -1)}
                             />
                           </Tooltip>
-                          <Tooltip title="下移">
+                          <Tooltip title={t('memory.moveDown')}>
                             <Button
                               size="small"
                               type="text"
-                              aria-label={`下移第 ${index + 1} 步`}
+                              aria-label={t('memory.moveDownAria', { step: index + 1 })}
                               icon={<ArrowDownOutlined />}
                               disabled={index === memory.steps.length - 1 || editingSteps}
                               onClick={() => moveStep(index, 1)}
                             />
                           </Tooltip>
                           <Popconfirm
-                            title="删除这个步骤？"
-                            okText="删除"
-                            cancelText="取消"
+                            title={t('memory.deleteStepConfirm')}
+                            okText={t('common.delete')}
+                            cancelText={t('common.cancel')}
                             onConfirm={() => removeStep(index)}
                           >
                             <Button
                               size="small"
                               type="text"
                               danger
-                              aria-label={`删除第 ${index + 1} 步`}
+                              aria-label={t('memory.deleteStepAria', { step: index + 1 })}
                               icon={<DeleteOutlined />}
                               disabled={editingSteps}
                             />
@@ -463,23 +471,31 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
                   className="memory-risk-alert"
                   type="warning"
                   showIcon
-                  title="包含可能重复产生副作用的步骤"
+                  title={t('memory.riskTitle')}
                   description={riskHints
-                    .map((hint) => `第 ${hint.stepIndex + 1} 步：${hint.text}（${hint.label}）`)
-                    .join('；')}
+                    .map((hint) =>
+                      t('memory.riskLine', {
+                        step: hint.stepIndex + 1,
+                        text: hint.text,
+                        label: t(`risk.${hint.key}` as MessageKey),
+                      }),
+                    )
+                    .join(t('common.semicolonSeparator'))}
                 />
               ) : null}
 
               {latestRun?.status === 'failed' ? (
-                <div className="memory-failure" role="group" aria-label="失败详情">
+                <div className="memory-failure" role="group" aria-label={t('memory.failureAria')}>
                   <strong>
-                    第 {(latestRun.failedStepIndex ?? 0) + 1} 步失败：
-                    {latestRun.error ?? '未知错误'}
+                    {t('memory.failureTitle', {
+                      step: (latestRun.failedStepIndex ?? 0) + 1,
+                      error: latestRun.error ?? t('memory.unknownError'),
+                    })}
                   </strong>
                   {latestRun.screenshotBase64 ? (
                     <img
                       className="memory-failure-shot"
-                      alt="失败时的屏幕截图"
+                      alt={t('memory.failureShotAlt')}
                       src={`data:image/png;base64,${latestRun.screenshotBase64}`}
                     />
                   ) : null}
@@ -493,15 +509,15 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
                           disabled={running}
                           onClick={() => void handleRun(latestRun.failedStepIndex)}
                         >
-                          重试此步
+                          {t('memory.retryStep')}
                         </Button>
                       ) : null}
                       <Button size="small" disabled={running} onClick={() => void handleRun()}>
-                        重新运行
+                        {t('memory.rerun')}
                       </Button>
                       {onRerecord ? (
                         <Button size="small" disabled={running} onClick={onRerecord}>
-                          重录
+                          {t('memory.rerecord')}
                         </Button>
                       ) : null}
                     </Space>
@@ -510,23 +526,23 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
               ) : null}
             </section>
 
-            <section className="memory-section" aria-label="计划">
-              <h2>计划</h2>
+            <section className="memory-section" aria-label={t('memory.scheduleTitle')}>
+              <h2>{t('memory.scheduleTitle')}</h2>
               <div className="memory-schedule">
                 <label className="memory-schedule-toggle">
                   <Switch
                     size="small"
                     checked={form.enabled}
-                    aria-label="启用计划"
+                    aria-label={t('memory.scheduleEnable')}
                     onChange={(checked) => setForm((current) => ({ ...current, enabled: checked }))}
                   />
-                  <span>启用</span>
+                  <span>{t('memory.scheduleEnableShort')}</span>
                 </label>
                 <Select
                   size="small"
-                  aria-label="计划类型"
+                  aria-label={t('memory.scheduleType')}
                   value={form.kind}
-                  options={SCHEDULE_KIND_OPTIONS}
+                  options={scheduleKindOptions}
                   onChange={(kind: ScheduleRule['kind']) =>
                     setForm((current) => ({ ...current, kind }))
                   }
@@ -535,9 +551,9 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
                   <InputNumber
                     size="small"
                     min={1}
-                    aria-label="间隔分钟"
+                    aria-label={t('memory.intervalMinutes')}
                     value={form.everyMinutes}
-                    addonAfter="分钟"
+                    addonAfter={t('memory.minutes')}
                     onChange={(value) =>
                       setForm((current) => ({
                         ...current,
@@ -549,7 +565,7 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
                   <Input
                     size="small"
                     className="memory-schedule-time"
-                    aria-label="计划时间"
+                    aria-label={t('memory.scheduleTime')}
                     placeholder="HH:mm"
                     value={form.at}
                     onChange={(event) =>
@@ -562,9 +578,9 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
                     size="small"
                     mode="multiple"
                     className="memory-schedule-days"
-                    aria-label="星期"
+                    aria-label={t('memory.scheduleDays')}
                     value={form.days}
-                    options={WEEKDAY_OPTIONS}
+                    options={weekdayOptions}
                     onChange={(days: number[]) => setForm((current) => ({ ...current, days }))}
                   />
                 ) : null}
@@ -573,22 +589,28 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
                   loading={savingSchedule}
                   onClick={() => void handleSaveSchedule()}
                 >
-                  保存计划
+                  {t('memory.saveSchedule')}
                 </Button>
               </div>
               <p className="memory-schedule-hint">
                 {memory.schedule?.enabled
-                  ? `当前：${formatSchedule(memory.schedule)}${
-                      memory.nextRunAt ? `，下次 ${formatTimestamp(memory.nextRunAt)}` : ''
-                    }`
-                  : '未启用计划'}
+                  ? t('memory.scheduleCurrent', {
+                      schedule: describeSchedule(memory.schedule, t),
+                      next: memory.nextRunAt
+                        ? t('memory.scheduleNext', { time: formatTimestamp(memory.nextRunAt) })
+                        : '',
+                    })
+                  : t('memory.scheduleDisabled')}
               </p>
             </section>
 
-            <section className="memory-section" aria-label="运行历史">
-              <h2>运行历史（{runs.length}）</h2>
+            <section
+              className="memory-section"
+              aria-label={t('memory.historyTitle', { count: runs.length })}
+            >
+              <h2>{t('memory.historyTitle', { count: runs.length })}</h2>
               {runs.length === 0 ? (
-                <p className="memory-empty">还没有运行记录。</p>
+                <p className="memory-empty">{t('memory.noRuns')}</p>
               ) : (
                 <ul className="memory-runs">
                   {runs.map((run) => (
@@ -596,13 +618,16 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
                       <span className="memory-run-time">{formatTimestamp(run.finishedAt)}</span>
                       <span className="memory-run-status">
                         {run.status === 'ok'
-                          ? '成功'
+                          ? t('memory.runOk')
                           : run.status === 'cancelled'
-                            ? '已取消'
-                            : `失败（第 ${(run.failedStepIndex ?? 0) + 1} 步）`}
+                            ? t('memory.runCancelled')
+                            : t('memory.runFailed', { step: (run.failedStepIndex ?? 0) + 1 })}
                       </span>
                       <span>
-                        {run.steps.length}/{memory.steps.length} 步
+                        {t('memory.runProgress', {
+                          done: run.steps.length,
+                          total: memory.steps.length,
+                        })}
                       </span>
                       {run.error ? <span className="memory-run-error">{run.error}</span> : null}
                     </li>
@@ -615,19 +640,19 @@ export function MemoryDetail({ memoryId, onBack, onChanged, onRerecord }: Memory
       </div>
 
       <Modal
-        title="重命名记忆"
+        title={t('memory.renameTitle')}
         open={renaming}
         onOk={() => void handleRenameConfirm()}
         onCancel={() => setRenaming(false)}
-        okText="确认"
-        cancelText="取消"
+        okText={t('common.confirm')}
+        cancelText={t('common.cancel')}
       >
         <Input
-          aria-label="记忆名称"
+          aria-label={t('memory.nameLabel')}
           value={nameDraft}
           onChange={(event) => setNameDraft(event.target.value)}
           onPressEnter={() => void handleRenameConfirm()}
-          placeholder="输入记忆名称"
+          placeholder={t('memory.namePlaceholder')}
           autoFocus
         />
       </Modal>

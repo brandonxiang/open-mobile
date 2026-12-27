@@ -18,21 +18,30 @@ import type {
   AndroidNavKey,
 } from '@/services/androidCast';
 import type { DeviceListEntry } from '@/services/deviceApi';
+import { useI18n, type MessageKey, type TranslateFn } from '@/i18n';
 
-export const phaseCopy: Record<AndroidCastPhase, string> = {
-  idle: '等待连接',
-  unsupported: '环境不支持',
-  'selecting-device': '选择设备中',
-  authenticating: '等待授权',
-  'pushing-server': '推送服务端',
-  'starting-stream': '启动视频流',
-  streaming: '投屏中',
-  error: '连接失败',
+export const PHASE_KEYS: Record<AndroidCastPhase, MessageKey> = {
+  idle: 'phase.idle',
+  unsupported: 'phase.unsupported',
+  'selecting-device': 'phase.selecting-device',
+  authenticating: 'phase.authenticating',
+  'pushing-server': 'phase.pushing-server',
+  'starting-stream': 'phase.starting-stream',
+  streaming: 'phase.streaming',
+  error: 'phase.error',
 };
 
-function formatDeviceOption(device: DeviceListEntry): string {
+export function phaseLabel(phase: AndroidCastPhase, t: TranslateFn): string {
+  return t(PHASE_KEYS[phase]);
+}
+
+function formatDeviceOption(device: DeviceListEntry, t: TranslateFn): string {
   const suffix =
-    device.state === 'unauthorized' ? '（未授权）' : device.state === 'offline' ? '（离线）' : '';
+    device.state === 'unauthorized'
+      ? t('phone.unauthorized')
+      : device.state === 'offline'
+        ? t('phone.offline')
+        : '';
   return `${device.name || device.serial}${suffix}`;
 }
 
@@ -109,6 +118,7 @@ export function PhoneStage({
   onDiscardRecording,
   onRecordText,
 }: PhoneStageProps) {
+  const { t } = useI18n();
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [textDraft, setTextDraft] = useState('');
   const recordingActive = recording?.active === true;
@@ -132,7 +142,7 @@ export function PhoneStage({
     setTextDraft('');
   };
 
-  const castActionLabel = session ? 'Disconnect Android' : 'Connect Android';
+  const castActionLabel = session ? t('phone.disconnectAction') : t('phone.connectAction');
   const deviceTitle = deviceInfo?.androidVersion
     ? `${connectedLabel} · Android ${deviceInfo.androidVersion}`
     : connectedLabel;
@@ -148,10 +158,10 @@ export function PhoneStage({
               size="small"
               aria-label="Android device"
               value={selectedDeviceSerial}
-              placeholder="选择设备"
+              placeholder={t('phone.selectDevice')}
               options={devices.map((device) => ({
                 value: device.serial,
-                label: formatDeviceOption(device),
+                label: formatDeviceOption(device, t),
                 disabled: device.state !== 'device',
               }))}
               onChange={(value: string) => onSelectDevice?.(value)}
@@ -199,30 +209,33 @@ export function PhoneStage({
         <div
           className={`record-bar${recording.active ? ' is-recording' : ''}`}
           role="group"
-          aria-label="记忆录制"
+          aria-label={t('phone.recordingGroup')}
         >
           {recording.active ? (
             <>
               <span className="record-dot" aria-hidden />
               <span className="record-label">
-                录制中 {formatElapsed(elapsedSeconds)} · {recording.stepCount} 步
+                {t('phone.recordingActive', {
+                  time: formatElapsed(elapsedSeconds),
+                  count: recording.stepCount,
+                })}
               </span>
               {onRecordText ? (
                 <Input
                   className="record-text-input"
                   size="small"
-                  aria-label="录制输入文本"
-                  placeholder="输入文本，回车发送到手机"
+                  aria-label={t('phone.recordTextAria')}
+                  placeholder={t('phone.recordTextPlaceholder')}
                   value={textDraft}
                   onChange={(event) => setTextDraft(event.target.value)}
                   onPressEnter={submitRecordedText}
                 />
               ) : null}
               <Button size="small" type="primary" onClick={onStopRecording}>
-                结束录制
+                {t('phone.stopRecording')}
               </Button>
               <Button size="small" danger onClick={onDiscardRecording}>
-                丢弃
+                {t('phone.discardRecording')}
               </Button>
             </>
           ) : (
@@ -233,12 +246,15 @@ export function PhoneStage({
                 disabled={!session || recording.busy || recording.startDisabled}
                 loading={recording.busy}
               >
-                开始录制
+                {t('phone.startRecording')}
               </Button>
               <span className="record-hint">
                 {recording.lastSaved
-                  ? `已保存「${recording.lastSaved.name}」共 ${recording.lastSaved.stepCount} 步`
-                  : '在画面上操作一遍即可录制（仅手动来源）'}
+                  ? t('phone.recordingSaved', {
+                      name: recording.lastSaved.name,
+                      count: recording.lastSaved.stepCount,
+                    })
+                  : t('phone.recordingHint')}
               </span>
             </>
           )}
@@ -251,7 +267,7 @@ export function PhoneStage({
           type="warning"
           showIcon
           title={castError}
-          description="请确认手机已通过 USB 连接到运行服务的电脑，或已启动一台 adb 可见的模拟器；真机需在手机上允许 USB 调试授权。"
+          description={t('phone.castAlertDescription')}
           closable
           onClose={onClearCastError}
         />
@@ -280,38 +296,38 @@ export function PhoneStage({
             {!session && (
               <div className="cast-placeholder">
                 <MobileOutlined />
-                <strong>{phaseCopy[phase]}</strong>
-                <p>开启 USB 调试（或启动模拟器）后点击连接，画面会直接填满这里。</p>
+                <strong>{phaseLabel(phase, t)}</strong>
+                <p>{t('phone.castPlaceholder')}</p>
               </div>
             )}
           </div>
         </div>
 
         <div className="phone-keys" role="group" aria-label="Android navigation buttons">
-          <Tooltip title="返回" placement="right">
+          <Tooltip title={t('phone.navBack')} placement="right">
             <Button
               className="phone-key"
-              aria-label="返回"
+              aria-label={t('phone.navBack')}
               shape="circle"
               icon={<ArrowLeftOutlined />}
               disabled={!session}
               onClick={() => onNavKey?.('back')}
             />
           </Tooltip>
-          <Tooltip title="主屏幕" placement="right">
+          <Tooltip title={t('phone.navHome')} placement="right">
             <Button
               className="phone-key"
-              aria-label="主屏幕"
+              aria-label={t('phone.navHome')}
               shape="circle"
               icon={<HomeOutlined />}
               disabled={!session}
               onClick={() => onNavKey?.('home')}
             />
           </Tooltip>
-          <Tooltip title="最近任务" placement="right">
+          <Tooltip title={t('phone.navRecents')} placement="right">
             <Button
               className="phone-key"
-              aria-label="最近任务"
+              aria-label={t('phone.navRecents')}
               shape="circle"
               icon={<AppstoreOutlined />}
               disabled={!session}

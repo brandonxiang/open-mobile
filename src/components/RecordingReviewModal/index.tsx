@@ -1,7 +1,8 @@
 import { Alert, Button, Modal } from 'antd';
-import type { Memory } from '../../../server/memory-model';
-import { detectRiskSteps } from '../../../server/recording-cleanup';
+import type { Memory } from '../../../server/memory/memory-model';
+import { detectRiskSteps } from '../../../server/memory/recording-cleanup';
 import { sourceLabel } from '@/components/MemoryList';
+import { useI18n, type MessageKey } from '@/i18n';
 
 export interface RecordingReviewModalProps {
   memory?: Memory;
@@ -13,19 +14,20 @@ export interface RecordingReviewModalProps {
 
 /** Shown right after a manual or agent recording ends: summary, risk hints, keep or discard. */
 export function RecordingReviewModal({ memory, onConfirm, onDiscard }: RecordingReviewModalProps) {
+  const { t } = useI18n();
   const riskHints = memory ? detectRiskSteps(memory.steps) : [];
   return (
     <Modal
-      title="录制完成"
+      title={t('review.title')}
       open={Boolean(memory)}
       onCancel={onConfirm}
       width={520}
       footer={[
         <Button key="discard" danger onClick={onDiscard}>
-          丢弃并删除
+          {t('review.discard')}
         </Button>,
         <Button key="keep" type="primary" onClick={onConfirm}>
-          确认保存
+          {t('review.keep')}
         </Button>,
       ]}
     >
@@ -34,18 +36,24 @@ export function RecordingReviewModal({ memory, onConfirm, onDiscard }: Recording
           <p className="record-review-summary">
             <strong>{memory.name}</strong>
             <span className={`memory-source-badge is-${memory.source}`}>
-              {sourceLabel(memory.source)}
+              {sourceLabel(memory.source, t)}
             </span>
-            <span>{memory.steps.length} 步</span>
+            <span>{t('memory.stepsCount', { count: memory.steps.length })}</span>
           </p>
           {riskHints.length > 0 ? (
             <Alert
               type="warning"
               showIcon
-              title="包含可能重复产生副作用的步骤，定时回放前请确认"
+              title={t('review.riskTitle')}
               description={riskHints
-                .map((hint) => `第 ${hint.stepIndex + 1} 步：${hint.text}（${hint.label}）`)
-                .join('；')}
+                .map((hint) =>
+                  t('memory.riskLine', {
+                    step: hint.stepIndex + 1,
+                    text: hint.text,
+                    label: t(`risk.${hint.key}` as MessageKey),
+                  }),
+                )
+                .join(t('common.semicolonSeparator'))}
             />
           ) : null}
           {memory.steps.length > 0 ? (
@@ -57,11 +65,9 @@ export function RecordingReviewModal({ memory, onConfirm, onDiscard }: Recording
               ))}
             </ol>
           ) : (
-            <p className="record-review-hint">这次录制没有记录到任何步骤。</p>
+            <p className="record-review-hint">{t('review.noSteps')}</p>
           )}
-          <p className="record-review-hint">
-            之后可以在「记忆」里调整步骤顺序、删除步骤或设置定时计划。
-          </p>
+          <p className="record-review-hint">{t('review.hint')}</p>
         </div>
       ) : null}
     </Modal>

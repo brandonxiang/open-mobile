@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vite-plus/test';
-import type { Memory } from '../../../../server/memory-model';
-import type { ReplayRunResult } from '../../../../server/replay-history';
+import type { Memory } from '../../../../server/memory/memory-model';
+import type { ReplayRunResult } from '../../../../server/memory/replay-history';
 import { MemoryList } from '../index';
 
 function memory(overrides: Partial<Memory> = {}): Memory {

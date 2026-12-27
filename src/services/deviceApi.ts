@@ -1,3 +1,5 @@
+import { getLocale, translate } from '@/i18n';
+
 export interface DeviceListEntry {
   serial: string;
   state: 'device' | 'unauthorized' | 'offline' | 'unknown';
@@ -38,21 +40,28 @@ const FRAME = {
 } as const;
 
 const DEVICE_API = '/api/device';
-const SERVICE_UNAVAILABLE =
-  '没有检测到本地服务（/api/device）。请在本地运行 `vp dev` 或 `vp node server/cli.ts` 后再试。';
+
+function localeHeaders(): Record<string, string> {
+  return { 'x-openmob-locale': getLocale() };
+}
+function serviceUnavailable() {
+  return translate('deviceApi.serviceUnavailable');
+}
 
 export async function listDevices(): Promise<DeviceListEntry[]> {
   let response: Response;
   try {
-    response = await fetch(`${DEVICE_API}/devices`);
+    response = await fetch(`${DEVICE_API}/devices`, { headers: localeHeaders() });
   } catch {
-    throw new Error(SERVICE_UNAVAILABLE);
+    throw new Error(serviceUnavailable());
   }
   const payload = (await response.json().catch(() => undefined)) as
     | { ok?: boolean; devices?: DeviceListEntry[]; error?: string }
     | undefined;
   if (!response.ok || !payload?.ok) {
-    throw new Error(payload?.error || `获取设备列表失败（${response.status}）`);
+    throw new Error(
+      payload?.error || translate('deviceApi.listFailed', { status: response.status }),
+    );
   }
   return payload.devices ?? [];
 }
@@ -60,14 +69,16 @@ export async function listDevices(): Promise<DeviceListEntry[]> {
 export async function shell(serial: string, args: string[]): Promise<DeviceShellResult> {
   const response = await fetch(`${DEVICE_API}/shell`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...localeHeaders() },
     body: JSON.stringify({ serial, args }),
   });
   const payload = (await response.json().catch(() => undefined)) as
     | ({ ok?: boolean; error?: string } & Partial<DeviceShellResult>)
     | undefined;
   if (!response.ok || !payload?.ok) {
-    throw new Error(payload?.error || `adb shell 失败（${response.status}）`);
+    throw new Error(
+      payload?.error || translate('deviceApi.shellFailed', { status: response.status }),
+    );
   }
   return {
     exitCode: payload.exitCode ?? 0,
@@ -79,14 +90,16 @@ export async function shell(serial: string, args: string[]): Promise<DeviceShell
 export async function sendControlMessages(sessionId: string, messages: string[]) {
   const response = await fetch(`${DEVICE_API}/control`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...localeHeaders() },
     body: JSON.stringify({ sessionId, messages }),
   });
   if (!response.ok) {
     const payload = (await response.json().catch(() => undefined)) as
       | { error?: string }
       | undefined;
-    throw new Error(payload?.error || `发送控制消息失败（${response.status}）`);
+    throw new Error(
+      payload?.error || translate('deviceApi.controlFailed', { status: response.status }),
+    );
   }
 }
 
@@ -109,14 +122,21 @@ export async function openDeviceStream(
 ): Promise<DeviceStreamMetadata> {
   let response: Response;
   try {
-    response = await fetch(`${DEVICE_API}/stream?serial=${encodeURIComponent(serial)}`, { signal });
+    response = await fetch(`${DEVICE_API}/stream?serial=${encodeURIComponent(serial)}`, {
+      signal,
+      headers: localeHeaders(),
+    });
   } catch (error) {
     if (signal.aborted) throw error;
-    throw new Error(SERVICE_UNAVAILABLE);
+    throw new Error(serviceUnavailable());
   }
   if (!response.ok || !response.body) {
     const detail = await response.text().catch(() => '');
-    throw new Error(detail ? `设备流启动失败：${detail.slice(0, 200)}` : SERVICE_UNAVAILABLE);
+    throw new Error(
+      detail
+        ? translate('deviceApi.streamStartFailed', { detail: detail.slice(0, 200) })
+        : serviceUnavailable(),
+    );
   }
   const body = response.body;
 
@@ -147,14 +167,16 @@ export async function openDeviceStream(
       }
       if (!metadataSettled) {
         metadataSettled = true;
-        rejectMetadata(new Error('设备流在返回元数据前就结束了'));
+        rejectMetadata(new Error(translate('deviceApi.streamEndedEarly')));
       }
       handlers.onEnd?.();
     } catch (error) {
       if (signal.aborted) {
         if (!metadataSettled) {
           metadataSettled = true;
-          rejectMetadata(error instanceof Error ? error : new Error('设备流已取消'));
+          rejectMetadata(
+            error instanceof Error ? error : new Error(translate('deviceApi.streamCancelled')),
+          );
         }
         return;
       }

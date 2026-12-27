@@ -5,8 +5,8 @@ import type { Plugin } from 'vite-plus';
 import react from '@vitejs/plugin-react';
 import { createHtmlPlugin } from 'vite-plugin-html';
 import { fileURLToPath } from 'url';
-import { createAgentMiddleware } from './server/routes';
-import { createScheduler } from './server/scheduler';
+import { createAgentMiddleware } from './server/http/routes';
+import { createScheduler } from './server/memory/scheduler';
 
 // https://vitejs.dev/config/
 const mode = process.env.NODE_ENV ?? 'development';
