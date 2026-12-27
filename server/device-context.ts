@@ -75,7 +75,7 @@ export function formatDeviceContext(context: DeviceContext): string {
   return `当前设备状态：${parts.join('；')}`;
 }
 
-async function readScreenSize(adb: AdbClient, serial: string) {
+export async function readScreenSize(adb: AdbClient, serial: string) {
   const result = await adb.shell(serial, 'wm size');
   const output = result.stdout;
   const override = /Override size:\s*(\d+)x(\d+)/.exec(output);

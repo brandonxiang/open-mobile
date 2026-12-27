@@ -1,4 +1,4 @@
-export type CliCommand = 'serve' | 'help' | 'doctor' | 'update';
+export type CliCommand = 'serve' | 'help' | 'doctor' | 'update' | 'replay' | 'memories';
 
 export interface CliOptions {
   command: CliCommand;
@@ -8,6 +8,10 @@ export interface CliOptions {
   help: boolean;
   version: boolean;
   distDir?: string;
+  /** Memory id for `replay`. */
+  target?: string;
+  /** Device serial override for `replay`. */
+  serial?: string;
 }
 
 export const DEFAULT_PORT = 4173;
@@ -19,6 +23,8 @@ const COMMANDS: Record<string, CliCommand> = {
   help: 'help',
   doctor: 'doctor',
   update: 'update',
+  replay: 'replay',
+  memories: 'memories',
 };
 
 export const CLI_USAGE = `Usage: openmob [command] [options]
@@ -26,18 +32,21 @@ export const CLI_USAGE = `Usage: openmob [command] [options]
 Starts the local OpenMob server: the web app plus the Pi agent API.
 
 Commands:
-  (none), serve       Start the local server (default)
-  doctor              Check the local environment and print a report
-  update              Upgrade openmob to the latest version
-  help                Show this help
+  (none), serve        Start the local server (default)
+  replay <memory-id>   Replay one memory on the device now
+  memories             List saved memories with their schedule and last run
+  doctor               Check the local environment and print a report
+  update               Upgrade openmob to the latest version
+  help                 Show this help
 
 Options:
-  -p, --port <port>   Port to listen on (default: ${DEFAULT_PORT}, env: PORT)
-      --host <host>   Host to bind (default: ${DEFAULT_HOST}, env: HOST)
-      --dist <dir>    Directory with the built web app (default: ./dist)
-      --no-open       Do not open the browser (env: OPENMOB_NO_OPEN=1)
-  -h, --help          Show this help
-  -v, --version       Show the version
+  -p, --port <port>    Port to listen on (default: ${DEFAULT_PORT}, env: PORT)
+      --host <host>    Host to bind (default: ${DEFAULT_HOST}, env: HOST)
+      --dist <dir>     Directory with the built web app (default: ./dist)
+      --serial <id>    Device serial for replay (default: first ready device)
+      --no-open        Do not open the browser (env: OPENMOB_NO_OPEN=1)
+  -h, --help           Show this help
+  -v, --version        Show the version
 `;
 
 export function parseCliArgs(
@@ -54,6 +63,7 @@ export function parseCliArgs(
     distDir: readString(env.OPENMOB_DIST),
   };
 
+  let commandSet = false;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
 
@@ -105,13 +115,32 @@ export function parseCliArgs(
       continue;
     }
 
-    if (!arg.startsWith('-')) {
-      const command = COMMANDS[arg];
-      if (!command) {
-        throw new Error(`Unknown command: ${arg}`);
-      }
-      options.command = command;
+    if (arg === '--serial') {
+      options.serial = readNext(argv, index, arg);
+      index += 1;
       continue;
+    }
+
+    if (arg.startsWith('--serial=')) {
+      options.serial = arg.slice('--serial='.length);
+      continue;
+    }
+
+    if (!arg.startsWith('-')) {
+      if (!commandSet) {
+        const command = COMMANDS[arg];
+        if (!command) {
+          throw new Error(`Unknown command: ${arg}`);
+        }
+        options.command = command;
+        commandSet = true;
+        continue;
+      }
+      if (options.command === 'replay' && !options.target) {
+        options.target = arg;
+        continue;
+      }
+      throw new Error(`Unexpected argument: ${arg}`);
     }
 
     throw new Error(`Unknown option: ${arg}`);

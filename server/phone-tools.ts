@@ -15,11 +15,23 @@ export interface ToolApprovalRequest {
   summary: string;
 }
 
+/** Snapshot of a successful tool run, used by agent memory recording. */
+export interface ToolExecutionRecord {
+  name: string;
+  args: Record<string, unknown>;
+  /** Control tree cached by the most recent `ui` call, if any. */
+  nodes?: UiNode[];
+  adb: AdbClient;
+  serial: string;
+}
+
 export interface PhoneToolContext {
   adb: AdbClient;
   serial: string;
   /** Resolves true when the operation may run (either approved by policy or by the user). */
   requestApproval: (request: ToolApprovalRequest) => Promise<boolean>;
+  /** Optional observer invoked after a tool runs successfully (agent memory recording). */
+  onToolExecuted?: (record: ToolExecutionRecord) => void | Promise<void>;
 }
 
 export interface PhoneToolDeps {
@@ -61,6 +73,12 @@ const SAFE_SHELL_PATTERN =
 const INTERACTIVE_SHELL_PATTERN =
   /^\s*(?:input\s+(?:tap|swipe|text|keyevent|press|roll|motionevent)|am\s+start|monkey)\b/;
 const SHELL_METACHARACTERS = /[;&|><`$]/;
+
+export function resolveKeyCode(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('KEYCODE_')) return trimmed;
+  return KEY_CODES[trimmed] ?? KEY_CODES[trimmed.toLowerCase()];
+}
 
 export function classifyToolRisk(name: string, args: Record<string, unknown>): ToolRisk {
   if (name === 'screenshot' || name === 'ui') return 'read';
@@ -157,6 +175,12 @@ export function createPhoneTools(deps: PhoneToolDeps) {
     }
     const shell: ShellRunner = async (command) => ctx.adb.shellArgs(ctx.serial, command);
     const result = await executor(ctx, shell);
+    if (ctx.onToolExecuted) {
+      const nodes = uiNodesBySerial.get(ctx.serial);
+      const record: ToolExecutionRecord = { name, args, adb: ctx.adb, serial: ctx.serial };
+      if (nodes && nodes.length > 0) record.nodes = [...nodes];
+      await Promise.resolve(ctx.onToolExecuted(record)).catch(() => undefined);
+    }
     return { ...result, details: { ...result.details, risk } };
   };
 
@@ -316,9 +340,7 @@ export function createPhoneTools(deps: PhoneToolDeps) {
       execute: (toolCallId, params) =>
         run(toolCallId, 'key', params as Record<string, unknown>, async (ctx) => {
           const raw = params.key.trim();
-          const keyCode = raw.startsWith('KEYCODE_')
-            ? raw
-            : (KEY_CODES[raw] ?? KEY_CODES[raw.toLowerCase()]);
+          const keyCode = resolveKeyCode(raw);
           if (!keyCode) {
             throw new Error(`不支持的按键：${raw}。可用：${Object.keys(KEY_CODES).join(', ')}`);
           }

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createAdbClient, type AdbClient, type AdbDevice } from './adb';
 import { startScrcpySession, type ScrcpySession, type StartScrcpySessionOptions } from './scrcpy';
+import { readUiState } from './ui-state';
 
 export const DEVICE_API_PREFIX = '/api/device/';
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -89,6 +90,22 @@ export function createDeviceRoutes(deps: DeviceRoutesDeps = {}) {
         await active.scrcpy.writeControl(Buffer.from(message, 'base64'));
       }
       sendJson(res, 200, { ok: true });
+      return true;
+    }
+
+    if (req.method === 'POST' && subPath === 'ui') {
+      const body = await readJson<{ serial?: string }>(req);
+      const serial = body.serial?.trim();
+      if (!serial) {
+        sendJson(res, 400, { ok: false, error: '缺少 serial 参数' });
+        return true;
+      }
+      try {
+        const state = await readUiState(adb, serial);
+        sendJson(res, 200, { ok: true, ...state });
+      } catch (error) {
+        sendJson(res, 500, { ok: false, error: toErrorMessage(error) });
+      }
       return true;
     }
 

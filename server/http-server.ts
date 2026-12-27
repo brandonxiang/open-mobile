@@ -2,6 +2,7 @@ import http from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { createAgentMiddleware } from './routes';
+import { createScheduler } from './scheduler';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -37,8 +38,10 @@ function resolveFile(distDir: string, urlPath: string) {
 /** HTTP server that serves the built web app plus the `/api/agent/*` Pi endpoints. */
 export function createOpenMobServer({ distDir }: OpenMobServerOptions) {
   const agentMiddleware = createAgentMiddleware();
+  const scheduler = createScheduler();
+  scheduler.start();
 
-  return http.createServer((req, res) => {
+  const server = http.createServer((req, res) => {
     agentMiddleware(req, res, () => {
       const file = resolveFile(distDir, req.url ?? '/');
       if (!file) {
@@ -55,4 +58,6 @@ export function createOpenMobServer({ distDir }: OpenMobServerOptions) {
       createReadStream(file).pipe(res);
     });
   });
+  server.on('close', () => scheduler.stop());
+  return server;
 }

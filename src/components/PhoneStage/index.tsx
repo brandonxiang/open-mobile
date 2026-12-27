@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import {
   AppstoreOutlined,
@@ -7,7 +8,7 @@ import {
   PlayCircleOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Select, Tooltip } from 'antd';
+import { Alert, Button, Input, Select, Tooltip } from 'antd';
 import type {
   AndroidCastDeviceInfo,
   AndroidCastPhase,
@@ -41,6 +42,15 @@ export interface CastStatusCheck {
   ok: boolean;
 }
 
+export interface PhoneRecordingState {
+  active: boolean;
+  busy: boolean;
+  stepCount: number;
+  startedAt?: number;
+  startDisabled?: boolean;
+  lastSaved?: { name: string; stepCount: number };
+}
+
 export interface PhoneStageProps {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   castError: string;
@@ -61,6 +71,16 @@ export interface PhoneStageProps {
   session: AndroidCastSession | undefined;
   support: AndroidCastSupport;
   videoSize: AndroidCastVideoSize | undefined;
+  recording?: PhoneRecordingState;
+  onStartRecording?: () => void;
+  onStopRecording?: () => void;
+  onDiscardRecording?: () => void;
+  onRecordText?: (text: string) => void;
+}
+
+function formatElapsed(seconds: number) {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`;
 }
 
 export function PhoneStage({
@@ -83,7 +103,35 @@ export function PhoneStage({
   session,
   support,
   videoSize,
+  recording,
+  onStartRecording,
+  onStopRecording,
+  onDiscardRecording,
+  onRecordText,
 }: PhoneStageProps) {
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [textDraft, setTextDraft] = useState('');
+  const recordingActive = recording?.active === true;
+  const recordingStartedAt = recording?.startedAt;
+
+  useEffect(() => {
+    if (!recordingActive || !recordingStartedAt) {
+      setElapsedSeconds(0);
+      return;
+    }
+    const update = () => setElapsedSeconds(Math.floor((Date.now() - recordingStartedAt) / 1000));
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [recordingActive, recordingStartedAt]);
+
+  const submitRecordedText = () => {
+    const value = textDraft;
+    if (!value) return;
+    onRecordText?.(value);
+    setTextDraft('');
+  };
+
   const castActionLabel = session ? 'Disconnect Android' : 'Connect Android';
   const deviceTitle = deviceInfo?.androidVersion
     ? `${connectedLabel} · Android ${deviceInfo.androidVersion}`
@@ -146,6 +194,56 @@ export function PhoneStage({
           />
         </Tooltip>
       </header>
+
+      {recording ? (
+        <div
+          className={`record-bar${recording.active ? ' is-recording' : ''}`}
+          role="group"
+          aria-label="记忆录制"
+        >
+          {recording.active ? (
+            <>
+              <span className="record-dot" aria-hidden />
+              <span className="record-label">
+                录制中 {formatElapsed(elapsedSeconds)} · {recording.stepCount} 步
+              </span>
+              {onRecordText ? (
+                <Input
+                  className="record-text-input"
+                  size="small"
+                  aria-label="录制输入文本"
+                  placeholder="输入文本，回车发送到手机"
+                  value={textDraft}
+                  onChange={(event) => setTextDraft(event.target.value)}
+                  onPressEnter={submitRecordedText}
+                />
+              ) : null}
+              <Button size="small" type="primary" onClick={onStopRecording}>
+                结束录制
+              </Button>
+              <Button size="small" danger onClick={onDiscardRecording}>
+                丢弃
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                size="small"
+                onClick={onStartRecording}
+                disabled={!session || recording.busy || recording.startDisabled}
+                loading={recording.busy}
+              >
+                开始录制
+              </Button>
+              <span className="record-hint">
+                {recording.lastSaved
+                  ? `已保存「${recording.lastSaved.name}」共 ${recording.lastSaved.stepCount} 步`
+                  : '在画面上操作一遍即可录制（仅手动来源）'}
+              </span>
+            </>
+          )}
+        </div>
+      ) : null}
 
       {castError && (
         <Alert

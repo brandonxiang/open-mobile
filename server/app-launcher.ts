@@ -54,13 +54,25 @@ async function tryLaunchPackage(runShell: ShellRunner, packageName: string, acti
     return {
       ok: false as const,
       packageName,
-      error: output || `Android 无法启动 ${packageName}。`,
+      error: formatLaunchFailure(output, packageName),
     };
   }
   return {
     ok: true as const,
     packageName,
   };
+}
+
+/** Turns raw `monkey` output (with noisy `bash arg:` lines) into a short user-facing error. */
+export function formatLaunchFailure(output: string, packageName: string): string {
+  const normalized = output.replace(/\s+/g, ' ').trim();
+  if (/No activities found|monkey aborted/i.test(normalized)) {
+    return `设备上没有可启动的应用 ${packageName}（未安装或没有启动入口）。`;
+  }
+  const cleaned = normalized.replace(/bash arg:\s*/gi, '').trim();
+  if (!cleaned) return `Android 无法启动 ${packageName}。`;
+  const summary = cleaned.length > 160 ? `${cleaned.slice(0, 160)}…` : cleaned;
+  return `Android 无法启动 ${packageName}：${summary}`;
 }
 
 async function resolveLaunchablePackage(runShell: ShellRunner, appName: string) {

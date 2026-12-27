@@ -146,4 +146,103 @@ describe('components/PhoneStage', () => {
     expect(screen.getByRole('button', { name: '主屏幕' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '最近任务' })).toBeDisabled();
   });
+
+  it('starts manual recording from the recording bar once connected', () => {
+    const onStartRecording = vi.fn();
+    render(
+      <PhoneStage
+        canvasRef={createRef<HTMLCanvasElement>()}
+        castError=""
+        checks={[]}
+        connectedLabel="Android USB"
+        deviceInfo={undefined}
+        isConnecting={false}
+        onCastToggle={vi.fn()}
+        onClearCastError={vi.fn()}
+        onPointer={vi.fn()}
+        phase="streaming"
+        phaseDetail="576 x 1280"
+        recording={{ active: false, busy: false, stepCount: 0 }}
+        onStartRecording={onStartRecording}
+        serverLogs={[]}
+        session={{ device: { serial: 'serial-1', name: 'Pixel 8' } } as never}
+        support={{ isSecureContext: true, webCodecs: true, supported: true }}
+        videoSize={{ width: 576, height: 1280 }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '开始录制' }));
+    expect(onStartRecording).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the step counter, text input and stop/discard actions while recording', () => {
+    const onStopRecording = vi.fn();
+    const onDiscardRecording = vi.fn();
+    const onRecordText = vi.fn();
+    render(
+      <PhoneStage
+        canvasRef={createRef<HTMLCanvasElement>()}
+        castError=""
+        checks={[]}
+        connectedLabel="Android USB"
+        deviceInfo={undefined}
+        isConnecting={false}
+        onCastToggle={vi.fn()}
+        onClearCastError={vi.fn()}
+        onDiscardRecording={onDiscardRecording}
+        onPointer={vi.fn()}
+        onRecordText={onRecordText}
+        onStopRecording={onStopRecording}
+        phase="streaming"
+        phaseDetail="576 x 1280"
+        recording={{ active: true, busy: false, stepCount: 3, startedAt: Date.now() }}
+        serverLogs={[]}
+        session={{ device: { serial: 'serial-1', name: 'Pixel 8' } } as never}
+        support={{ isSecureContext: true, webCodecs: true, supported: true }}
+        videoSize={{ width: 576, height: 1280 }}
+      />,
+    );
+
+    expect(screen.getByText(/录制中.*3 步/)).toBeInTheDocument();
+
+    const input = screen.getByRole('textbox', { name: '录制输入文本' });
+    fireEvent.change(input, { target: { value: '13800000000' } });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+    expect(onRecordText).toHaveBeenCalledWith('13800000000');
+
+    fireEvent.click(screen.getByRole('button', { name: '结束录制' }));
+    fireEvent.click(screen.getByRole('button', { name: /丢\s*弃/ }));
+    expect(onStopRecording).toHaveBeenCalledTimes(1);
+    expect(onDiscardRecording).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the saved summary after a recording ends', () => {
+    render(
+      <PhoneStage
+        canvasRef={createRef<HTMLCanvasElement>()}
+        castError=""
+        checks={[]}
+        connectedLabel="Android USB"
+        deviceInfo={undefined}
+        isConnecting={false}
+        onCastToggle={vi.fn()}
+        onClearCastError={vi.fn()}
+        onPointer={vi.fn()}
+        phase="streaming"
+        phaseDetail="576 x 1280"
+        recording={{
+          active: false,
+          busy: false,
+          stepCount: 0,
+          lastSaved: { name: '手动录制 01-02 03:04', stepCount: 4 },
+        }}
+        serverLogs={[]}
+        session={{ device: { serial: 'serial-1', name: 'Pixel 8' } } as never}
+        support={{ isSecureContext: true, webCodecs: true, supported: true }}
+        videoSize={{ width: 576, height: 1280 }}
+      />,
+    );
+
+    expect(screen.getByText('已保存「手动录制 01-02 03:04」共 4 步')).toBeInTheDocument();
+  });
 });

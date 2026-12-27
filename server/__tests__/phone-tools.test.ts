@@ -7,6 +7,7 @@ import {
   describeToolCall,
   type PhoneToolContext,
   type ToolApprovalRequest,
+  type ToolExecutionRecord,
 } from '../phone-tools';
 
 const DUMP = `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0"><node index="0" text="WLAN" resource-id="com.android.settings:id/title" class="android.widget.TextView" content-desc="" clickable="true" bounds="[0,100][1080,240]" /><node index="1" text="搜索" resource-id="" class="android.widget.Button" content-desc="" clickable="true" bounds="[0,300][1080,380]" /></hierarchy>`;
@@ -273,6 +274,46 @@ describe('phone tools', () => {
     );
     expect((list.content[0] as { text: string }).text).toContain('com.example.app');
     expect(shellArgs).toHaveBeenCalledWith('serial-1', ['pm', 'list', 'packages', '-3']);
+  });
+
+  it('notifies onToolExecuted after a successful run, carrying the cached control tree', async () => {
+    const xml = `<hierarchy><node text="签到" resource-id="com.demo:id/checkin" class="android.widget.Button" clickable="true" bounds="[100,500][980,700]" /></hierarchy>`;
+    const { adb } = createFakeAdb({
+      shell: async () => ({ exitCode: 0, stdout: xml, stderr: '' }),
+    });
+    const executed: ToolExecutionRecord[] = [];
+    const context: PhoneToolContext = {
+      adb,
+      serial: 'serial-1',
+      requestApproval: async () => true,
+      onToolExecuted: (record) => {
+        executed.push(record);
+      },
+    };
+    const tools = createPhoneTools({ getContext: () => context });
+
+    await findTool(tools, 'ui').execute('call-1', {}, undefined, undefined, dummyContext);
+    expect(executed).toHaveLength(1);
+    expect(executed[0]?.name).toBe('ui');
+
+    await findTool(tools, 'tap').execute('call-2', { node: 0 }, undefined, undefined, dummyContext);
+    expect(executed).toHaveLength(2);
+    expect(executed[1]?.name).toBe('tap');
+    expect(executed[1]?.nodes?.[0]?.text).toBe('签到');
+
+    const deniedTools = createPhoneTools({
+      getContext: () => ({ ...context, requestApproval: async () => false }),
+    });
+    await expect(
+      findTool(deniedTools, 'tap').execute(
+        'call-3',
+        { x: 1, y: 2 },
+        undefined,
+        undefined,
+        dummyContext,
+      ),
+    ).rejects.toThrow(/用户拒绝执行该操作/);
+    expect(executed).toHaveLength(2);
   });
 
   it('runs adbShell commands and reports failures when no device is connected', async () => {

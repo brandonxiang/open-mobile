@@ -56,6 +56,20 @@ export interface AgentConversationProps {
   prompts?: PromptTemplate[];
   sidebarCollapsed?: boolean;
   title?: string;
+  /** Disables the composer, e.g. while a manual memory recording locks this channel. */
+  inputDisabled?: boolean;
+  agentRecording?: AgentRecordingBarState;
+  onStartAgentRecording?: () => void;
+  onStopAgentRecording?: () => void;
+  onDiscardAgentRecording?: () => void;
+}
+
+export interface AgentRecordingBarState {
+  active: boolean;
+  busy: boolean;
+  stepCount: number;
+  startDisabled?: boolean;
+  lastSaved?: { name: string; stepCount: number };
 }
 
 const RISK_LABELS: Record<string, string> = {
@@ -141,6 +155,11 @@ export function AgentConversation({
   prompts = [],
   sidebarCollapsed = false,
   title,
+  inputDisabled = false,
+  agentRecording,
+  onStartAgentRecording,
+  onStopAgentRecording,
+  onDiscardAgentRecording,
 }: AgentConversationProps) {
   const isRunning =
     runStatus === 'thinking' ||
@@ -273,6 +292,43 @@ export function AgentConversation({
           />
         ) : null}
 
+        {agentRecording ? (
+          <div
+            className={`record-bar agent-record-bar${agentRecording.active ? ' is-recording' : ''}`}
+            role="group"
+            aria-label="Agent 录制"
+          >
+            {agentRecording.active ? (
+              <>
+                <span className="record-dot" aria-hidden />
+                <span className="record-label">Agent 录制中 · {agentRecording.stepCount} 步</span>
+                <Button size="small" type="primary" onClick={onStopAgentRecording}>
+                  结束录制
+                </Button>
+                <Button size="small" danger onClick={onDiscardAgentRecording}>
+                  丢弃
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  size="small"
+                  onClick={onStartAgentRecording}
+                  disabled={agentRecording.startDisabled || agentRecording.busy}
+                  loading={agentRecording.busy}
+                >
+                  开始 Agent 录制
+                </Button>
+                <span className="record-hint">
+                  {agentRecording.lastSaved
+                    ? `已保存「${agentRecording.lastSaved.name}」共 ${agentRecording.lastSaved.stepCount} 步`
+                    : '记录本轮对话里的手机操作（仅 Agent 来源）'}
+                </span>
+              </>
+            )}
+          </div>
+        ) : null}
+
         {prompts.length > 0 ? (
           <Suggestion
             items={(info?: string) => buildSuggestionItems(prompts, info || inputValue)}
@@ -285,7 +341,12 @@ export function AgentConversation({
                 <Sender
                   className="review-sender"
                   value={inputValue}
-                  placeholder="输入 / 唤起快捷命令，或直接描述审查目标"
+                  placeholder={
+                    inputDisabled
+                      ? '手动录制中，结束录制后才能发送消息'
+                      : '输入 / 唤起快捷命令，或直接描述审查目标'
+                  }
+                  disabled={inputDisabled || undefined}
                   submitType="enter"
                   onChange={handleInputChange}
                   onSubmit={(value) => onSubmit(value)}
@@ -315,7 +376,12 @@ export function AgentConversation({
           <Sender
             className="review-sender"
             value={inputValue}
-            placeholder="输入审查目标，例如：检查支付页按钮和错误态"
+            placeholder={
+              inputDisabled
+                ? '手动录制中，结束录制后才能发送消息'
+                : '输入审查目标，例如：检查支付页按钮和错误态'
+            }
+            disabled={inputDisabled || undefined}
             submitType="enter"
             onChange={(value) => onInputChange(value)}
             onSubmit={(value) => onSubmit(value)}

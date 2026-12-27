@@ -31,11 +31,18 @@ import { loadConversationStore, saveConversationStore } from '@/agent/conversati
 import { AgentConversation } from '@/components/AgentConversation';
 import { AssistantTurn } from '@/components/AgentConversation/AssistantTurn';
 import type { PromptTemplate, ReviewMessage } from '@/components/AgentConversation';
+import { MemoryDetail } from '@/components/MemoryDetail';
+import { MemoryList } from '@/components/MemoryList';
+import type { MemoryListItem } from '@/components/MemoryList';
+import { RecordingReviewModal } from '@/components/RecordingReviewModal';
 import { PhoneStage, phaseCopy } from '@/components/PhoneStage';
 import { useAgentRun } from '@/hooks/useAgentRun';
+import { useAgentRecording } from '@/hooks/useAgentRecording';
+import { useMemoryRecorder } from '@/hooks/useMemoryRecorder';
 import {
   formatAndroidCastError,
   getAndroidCastSupport,
+  mapPointerToVideo,
   startAndroidCast,
 } from '@/services/androidCast';
 import type {
@@ -47,6 +54,13 @@ import type {
 } from '@/services/androidCast';
 import { listDevices } from '@/services/deviceApi';
 import type { DeviceListEntry } from '@/services/deviceApi';
+import {
+  deleteMemory as deleteMemoryApi,
+  getMemory,
+  listMemories,
+  listMemoryRuns,
+} from '@/services/memoryApi';
+import type { Memory } from '../server/memory-model';
 import './styles/App.scss';
 
 // ---- 常量 ----
@@ -216,6 +230,10 @@ function App() {
   const [settingsApproval, setSettingsApproval] = useState<ApprovalMode>(providerConfig.approval);
   const [agentPrompts, setAgentPrompts] = useState<PromptTemplate[]>([]);
   const [availableModels, setAvailableModels] = useState<ModelOption[]>([]);
+  const [sidebarTab, setSidebarTab] = useState<'chats' | 'memories'>('chats');
+  const [memoryItems, setMemoryItems] = useState<MemoryListItem[]>([]);
+  const [selectedMemoryId, setSelectedMemoryId] = useState<string | undefined>(undefined);
+  const [reviewMemory, setReviewMemory] = useState<Memory | undefined>(undefined);
   const activeConv = useMemo(
     () => conversations.find((c) => c.key === activeKey) ?? conversations[0],
     [conversations, activeKey],
@@ -234,6 +252,23 @@ function App() {
     conversationId: activeKey,
     deviceSerial: session?.device.serial,
   });
+
+  const recorder = useMemoryRecorder({
+    getSerial: () => sessionRef.current?.device.serial,
+    getVideoSize: () => sessionRef.current?.videoSize,
+    onError: (message) => {
+      setCastError(message);
+      setServerLogs((current) => [message, ...current].slice(0, MAX_SERVER_LOGS));
+    },
+  });
+  const recordingActive = recorder.status.active;
+  const agentRecording = useAgentRecording(activeKey, {
+    onError: (message) => {
+      setCastError(message);
+      setServerLogs((current) => [message, ...current].slice(0, MAX_SERVER_LOGS));
+    },
+  });
+  const agentRecordingActive = agentRecording.status.active;
 
   // 同步 agentRun 产出到当前会话（按 key 覆盖，支持流式更新）
   useEffect(() => {
@@ -548,8 +583,59 @@ function App() {
     void refreshDevices();
   }, [refreshDevices]);
 
+  const refreshMemories = useCallback(async () => {
+    try {
+      const memories = await listMemories();
+      const items = await Promise.all(
+        memories.map(async (memory) => {
+          const runs = await listMemoryRuns(memory.id).catch(() => []);
+          return { memory, lastRun: runs[0] };
+        }),
+      );
+      setMemoryItems(items);
+    } catch {
+      setMemoryItems([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (sidebarTab !== 'memories') return;
+    void refreshMemories();
+  }, [sidebarTab, refreshMemories]);
+
+  const reviewedMemoryIdsRef = useRef<Set<string>>(new Set());
+  const manualSavedId = recorder.status.lastSaved?.id;
+  const agentSavedId = agentRecording.status.lastSaved?.id;
+  useEffect(() => {
+    for (const id of [manualSavedId, agentSavedId]) {
+      if (!id || reviewedMemoryIdsRef.current.has(id)) continue;
+      reviewedMemoryIdsRef.current.add(id);
+      void getMemory(id)
+        .then((memory) => setReviewMemory(memory))
+        .catch(() => undefined);
+      return;
+    }
+  }, [manualSavedId, agentSavedId]);
+
+  const handleReviewConfirm = () => {
+    setReviewMemory(undefined);
+    void refreshMemories();
+  };
+
+  const handleReviewDiscard = () => {
+    const id = reviewMemory?.id;
+    setReviewMemory(undefined);
+    if (!id) return;
+    void deleteMemoryApi(id)
+      .catch(() => undefined)
+      .then(() => refreshMemories());
+  };
+
   const handleCastToggle = async () => {
     if (sessionRef.current) {
+      if (recorder.status.active) {
+        void recorder.stop();
+      }
       const activeSession = sessionRef.current;
       sessionRef.current = null;
       setSession(undefined);
@@ -601,22 +687,60 @@ function App() {
 
     event.preventDefault();
     event.stopPropagation();
+    // Source lock: while an agent recording is running the phone belongs to the agent.
+    if (agentRecordingActive) return;
     void activeSession.injectPointerEvent(event.nativeEvent, event.currentTarget).catch((error) => {
       const message = formatAndroidCastError(error);
       setCastError(message);
       setServerLogs((current) => [message, ...current].slice(0, MAX_SERVER_LOGS));
     });
+
+    if (recorder.status.active) {
+      const pointerType = event.type;
+      if (
+        pointerType === 'pointerdown' ||
+        pointerType === 'pointermove' ||
+        pointerType === 'pointerup' ||
+        pointerType === 'pointercancel'
+      ) {
+        const { pointerX, pointerY } = mapPointerToVideo(
+          event.nativeEvent,
+          event.currentTarget.getBoundingClientRect(),
+          activeSession.videoSize,
+        );
+        recorder.recordPointer({
+          type: pointerType,
+          point: { x: pointerX, y: pointerY },
+          timeStamp: event.nativeEvent.timeStamp,
+        });
+      }
+    }
   };
 
   const handleNavKey = (key: AndroidNavKey) => {
     const activeSession = sessionRef.current;
     if (!activeSession) return;
+    if (agentRecordingActive) return;
 
     void activeSession.injectKey(key).catch((error) => {
       const message = formatAndroidCastError(error);
       setCastError(message);
       setServerLogs((current) => [message, ...current].slice(0, MAX_SERVER_LOGS));
     });
+    recorder.recordKey(key);
+  };
+
+  const handleRecordText = (text: string) => {
+    const activeSession = sessionRef.current;
+    if (!activeSession) return;
+    if (agentRecordingActive) return;
+
+    void activeSession.injectText(text).catch((error) => {
+      const message = formatAndroidCastError(error);
+      setCastError(message);
+      setServerLogs((current) => [message, ...current].slice(0, MAX_SERVER_LOGS));
+    });
+    recorder.recordText(text);
   };
 
   const updateAssistantWidthFromPointer = (clientX: number) => {
@@ -760,26 +884,60 @@ function App() {
               </span>
             </div>
 
-            <Tooltip title={isSidebarCollapsed ? '新建会话' : undefined}>
-              <button
-                type="button"
-                className={`new-thread-btn${isSidebarCollapsed ? ' is-rail' : ''}`}
-                aria-label="新建会话"
-                onClick={handleNewConversation}
-              >
-                <PlusOutlined />
-                {!isSidebarCollapsed ? <span>新对话</span> : null}
-              </button>
-            </Tooltip>
+            {!isSidebarCollapsed ? (
+              <div className="sidebar-tabs" role="tablist" aria-label="侧栏视图">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sidebarTab === 'chats'}
+                  className={`sidebar-tab${sidebarTab === 'chats' ? ' is-active' : ''}`}
+                  onClick={() => setSidebarTab('chats')}
+                >
+                  对话
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sidebarTab === 'memories'}
+                  className={`sidebar-tab${sidebarTab === 'memories' ? ' is-active' : ''}`}
+                  onClick={() => setSidebarTab('memories')}
+                >
+                  记忆
+                </button>
+              </div>
+            ) : null}
+
+            {sidebarTab === 'chats' ? (
+              <Tooltip title={isSidebarCollapsed ? '新建会话' : undefined}>
+                <button
+                  type="button"
+                  className={`new-thread-btn${isSidebarCollapsed ? ' is-rail' : ''}`}
+                  aria-label="新建会话"
+                  onClick={handleNewConversation}
+                >
+                  <PlusOutlined />
+                  {!isSidebarCollapsed ? <span>新对话</span> : null}
+                </button>
+              </Tooltip>
+            ) : null}
 
             <div className="sidebar-content">
-              <Conversations
-                className="conversations-list"
-                items={conversationItems}
-                activeKey={activeKey}
-                onActiveChange={handleActiveChange}
-                menu={conversationMenu}
-              />
+              {sidebarTab === 'chats' ? (
+                <Conversations
+                  className="conversations-list"
+                  items={conversationItems}
+                  activeKey={activeKey}
+                  onActiveChange={handleActiveChange}
+                  menu={conversationMenu}
+                />
+              ) : (
+                <MemoryList
+                  items={memoryItems}
+                  activeId={selectedMemoryId}
+                  collapsed={isSidebarCollapsed}
+                  onSelect={(memoryId) => setSelectedMemoryId(memoryId)}
+                />
+              )}
             </div>
 
             <div className="sidebar-footer">
@@ -797,24 +955,61 @@ function App() {
             </div>
           </aside>
 
-          <AgentConversation
-            inputValue={inputValue}
-            messages={messages}
-            onCancel={agentRun.cancel}
-            onInputChange={setInputValue}
-            onNewConversation={handleNewConversation}
-            onRenameTitle={() => activeConv && handleRenameStart(activeConv)}
-            onSubmit={handleSubmitMessage}
-            onRespondApproval={agentRun.respondApproval}
-            onTogglePhonePane={() => setIsPhonePaneCollapsed(!isPhonePaneCollapsed)}
-            onToggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-            pendingApproval={agentRun.pendingApproval}
-            phonePaneCollapsed={isPhonePaneCollapsed}
-            prompts={agentPrompts}
-            runStatus={agentRun.status}
-            sidebarCollapsed={isSidebarCollapsed}
-            title={activeConv?.label ?? DEFAULT_CONVERSATION_LABEL}
-          />
+          {sidebarTab === 'memories' ? (
+            selectedMemoryId ? (
+              <MemoryDetail
+                key={selectedMemoryId}
+                memoryId={selectedMemoryId}
+                onBack={() => setSelectedMemoryId(undefined)}
+                onChanged={() => void refreshMemories()}
+                onRerecord={() => {
+                  if (!agentRecordingActive) void recorder.start();
+                }}
+              />
+            ) : (
+              <section className="assistant-pane memory-pane" aria-label="记忆详情">
+                <div className="memory-placeholder">
+                  <h1>记忆</h1>
+                  <p>
+                    在右侧手机画面上点「开始录制」记录手动操作，或在对话里点「开始 Agent 录制」记录
+                    Agent 的一轮操作。保存后在这里查看步骤、立即运行和定时计划。
+                  </p>
+                </div>
+              </section>
+            )
+          ) : (
+            <AgentConversation
+              inputValue={inputValue}
+              messages={messages}
+              onCancel={agentRun.cancel}
+              onInputChange={setInputValue}
+              onNewConversation={handleNewConversation}
+              onRenameTitle={() => activeConv && handleRenameStart(activeConv)}
+              onSubmit={handleSubmitMessage}
+              onRespondApproval={agentRun.respondApproval}
+              onTogglePhonePane={() => setIsPhonePaneCollapsed(!isPhonePaneCollapsed)}
+              onToggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+              pendingApproval={agentRun.pendingApproval}
+              phonePaneCollapsed={isPhonePaneCollapsed}
+              prompts={agentPrompts}
+              runStatus={agentRun.status}
+              sidebarCollapsed={isSidebarCollapsed}
+              title={activeConv?.label ?? DEFAULT_CONVERSATION_LABEL}
+              inputDisabled={recordingActive}
+              agentRecording={{
+                active: agentRecording.status.active,
+                busy: agentRecording.status.busy,
+                stepCount: agentRecording.status.stepCount,
+                startDisabled: recordingActive,
+                lastSaved: agentRecording.status.lastSaved,
+              }}
+              onStartAgentRecording={() => {
+                if (!recordingActive) void agentRecording.start();
+              }}
+              onStopAgentRecording={() => void agentRecording.stop()}
+              onDiscardAgentRecording={() => void agentRecording.discard()}
+            />
+          )}
 
           <button
             type="button"
@@ -852,11 +1047,25 @@ function App() {
               isConnecting={isConnecting}
               onCastToggle={handleCastToggle}
               onClearCastError={() => setCastError('')}
+              onDiscardRecording={() => void recorder.discard()}
               onNavKey={handleNavKey}
               onPointer={handlePointer}
+              onRecordText={handleRecordText}
               onSelectDevice={setSelectedDeviceSerial}
+              onStartRecording={() => {
+                if (!agentRecordingActive) void recorder.start();
+              }}
+              onStopRecording={() => void recorder.stop()}
               phase={phase}
               phaseDetail={phaseDetail}
+              recording={{
+                active: recorder.status.active,
+                busy: recorder.status.busy,
+                stepCount: recorder.status.stepCount,
+                startedAt: recorder.status.startedAt,
+                startDisabled: agentRecordingActive,
+                lastSaved: recorder.status.lastSaved,
+              }}
               selectedDeviceSerial={selectedDeviceSerial}
               serverLogs={serverLogs}
               session={session}
@@ -866,6 +1075,12 @@ function App() {
           )}
         </main>
       </XProvider>
+
+      <RecordingReviewModal
+        memory={reviewMemory}
+        onConfirm={handleReviewConfirm}
+        onDiscard={handleReviewDiscard}
+      />
 
       {/* 重命名弹窗 */}
       <Modal
