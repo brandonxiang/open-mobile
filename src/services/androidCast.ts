@@ -58,13 +58,15 @@ export interface AndroidAppLaunchTarget {
   activityName?: string;
 }
 
+export type AndroidNavKey = 'back' | 'home' | 'enter' | 'recents';
+
 export interface AndroidCastSession {
   device: AndroidCastDeviceInfo;
   serverVersion: string;
   videoSize: AndroidCastVideoSize;
   injectPointerEvent: (event: PointerEvent, target: HTMLElement) => Promise<void>;
   injectText: (text: string) => Promise<void>;
-  injectKey: (key: 'back' | 'home' | 'enter') => Promise<void>;
+  injectKey: (key: AndroidNavKey) => Promise<void>;
   launchApp: (target: AndroidAppLaunchTarget) => Promise<string>;
   focusApp: (target: Omit<AndroidAppLaunchTarget, 'activityName'>) => Promise<string>;
   listApps: (options?: AndroidListAppsOptions) => Promise<string[]>;
@@ -665,9 +667,10 @@ function isLikelyPackageName(value: string | undefined) {
   return Boolean(value && /^[a-zA-Z][\w]*(?:\.[\w]+)+$/.test(value));
 }
 
-function getAndroidKeyCode(key: 'back' | 'home' | 'enter') {
+function getAndroidKeyCode(key: AndroidNavKey) {
   if (key === 'back') return AndroidKeyCode.AndroidBack;
   if (key === 'home') return AndroidKeyCode.AndroidHome;
+  if (key === 'recents') return AndroidKeyCode.AndroidAppSwitch;
   return AndroidKeyCode.Enter;
 }
 

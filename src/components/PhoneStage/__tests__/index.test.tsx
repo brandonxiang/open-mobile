@@ -35,8 +35,9 @@ describe('components/PhoneStage', () => {
 
     expect(screen.getByRole('button', { name: 'Connect Android' })).toBeInTheDocument();
     expect(screen.getAllByText('等待连接').length).toBeGreaterThan(0);
-    expect(screen.getByLabelText('ADB: ready')).toBeInTheDocument();
     expect(screen.getByText('Android USB')).toBeInTheDocument();
+    // 顶部只保留设备信息和连接图标按钮
+    expect(screen.queryByText('手机')).toBeNull();
     // 手机信息只在顶部一条，不再有右侧信息栏
     expect(screen.queryByRole('complementary', { name: 'Android cast status' })).toBeNull();
 
@@ -80,5 +81,69 @@ describe('components/PhoneStage', () => {
     fireEvent.click(screen.getByTitle('Mi 14'));
     expect(onSelectDevice).toHaveBeenCalledWith('serial-2');
     expect(screen.getByTitle('Old Phone（未授权）')).toBeInTheDocument();
+  });
+
+  it('sends navigation key events from the physical buttons', () => {
+    const onNavKey = vi.fn();
+
+    render(
+      <PhoneStage
+        canvasRef={createRef<HTMLCanvasElement>()}
+        castError=""
+        checks={[]}
+        connectedLabel="Android USB"
+        deviceInfo={undefined}
+        isConnecting={false}
+        onCastToggle={vi.fn()}
+        onClearCastError={vi.fn()}
+        onNavKey={onNavKey}
+        onPointer={vi.fn()}
+        phase="streaming"
+        phaseDetail="576 x 1280"
+        serverLogs={[]}
+        session={
+          {
+            device: { serial: 'serial-1', name: 'Pixel 8' },
+            serverVersion: '3.3.3',
+            videoSize: { width: 576, height: 1280 },
+          } as never
+        }
+        support={{ isSecureContext: true, webCodecs: true, supported: true }}
+        videoSize={{ width: 576, height: 1280 }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '返回' }));
+    fireEvent.click(screen.getByRole('button', { name: '主屏幕' }));
+    fireEvent.click(screen.getByRole('button', { name: '最近任务' }));
+
+    expect(onNavKey.mock.calls.map(([key]) => key)).toEqual(['back', 'home', 'recents']);
+  });
+
+  it('disables the navigation keys until a session is connected', () => {
+    render(
+      <PhoneStage
+        canvasRef={createRef<HTMLCanvasElement>()}
+        castError=""
+        checks={[]}
+        connectedLabel="Android USB"
+        deviceInfo={undefined}
+        isConnecting={false}
+        onCastToggle={vi.fn()}
+        onClearCastError={vi.fn()}
+        onNavKey={vi.fn()}
+        onPointer={vi.fn()}
+        phase="idle"
+        phaseDetail="准备连接 Android 设备"
+        serverLogs={[]}
+        session={undefined}
+        support={{ isSecureContext: true, webCodecs: true, supported: true }}
+        videoSize={undefined}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '返回' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '主屏幕' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '最近任务' })).toBeDisabled();
   });
 });

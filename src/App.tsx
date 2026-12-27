@@ -43,6 +43,7 @@ import type {
   AndroidCastPhase,
   AndroidCastSession,
   AndroidCastVideoSize,
+  AndroidNavKey,
 } from '@/services/androidCast';
 import { listDevices } from '@/services/deviceApi';
 import type { DeviceListEntry } from '@/services/deviceApi';
@@ -607,6 +608,17 @@ function App() {
     });
   };
 
+  const handleNavKey = (key: AndroidNavKey) => {
+    const activeSession = sessionRef.current;
+    if (!activeSession) return;
+
+    void activeSession.injectKey(key).catch((error) => {
+      const message = formatAndroidCastError(error);
+      setCastError(message);
+      setServerLogs((current) => [message, ...current].slice(0, MAX_SERVER_LOGS));
+    });
+  };
+
   const updateAssistantWidthFromPointer = (clientX: number) => {
     const shell = shellRef.current;
     if (!shell) return;
@@ -840,6 +852,7 @@ function App() {
               isConnecting={isConnecting}
               onCastToggle={handleCastToggle}
               onClearCastError={() => setCastError('')}
+              onNavKey={handleNavKey}
               onPointer={handlePointer}
               onSelectDevice={setSelectedDeviceSerial}
               phase={phase}

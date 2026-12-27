@@ -1,18 +1,20 @@
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import {
-  CheckCircleFilled,
-  CloudSyncOutlined,
+  AppstoreOutlined,
+  ArrowLeftOutlined,
+  HomeOutlined,
   MobileOutlined,
   PlayCircleOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Select, Tag, Tooltip } from 'antd';
+import { Alert, Button, Select, Tooltip } from 'antd';
 import type {
   AndroidCastDeviceInfo,
   AndroidCastPhase,
   AndroidCastSession,
   AndroidCastSupport,
   AndroidCastVideoSize,
+  AndroidNavKey,
 } from '@/services/androidCast';
 import type { DeviceListEntry } from '@/services/deviceApi';
 
@@ -51,6 +53,7 @@ export interface PhoneStageProps {
   isConnecting: boolean;
   onCastToggle: () => void;
   onClearCastError: () => void;
+  onNavKey?: (key: AndroidNavKey) => void;
   onPointer: (event: ReactPointerEvent<HTMLCanvasElement>) => void;
   phase: AndroidCastPhase;
   phaseDetail: string;
@@ -72,6 +75,7 @@ export function PhoneStage({
   isConnecting,
   onCastToggle,
   onClearCastError,
+  onNavKey,
   onPointer,
   phase,
   phaseDetail,
@@ -88,26 +92,6 @@ export function PhoneStage({
   return (
     <section className="target-pane" aria-label="Connected phone browser projection">
       <header className="target-bar">
-        <span className="target-bar-title">手机</span>
-        <Tooltip
-          title={
-            <div className="bar-tooltip">
-              <span>{phaseDetail}</span>
-              {serverLogs.slice(0, 4).map((line, index) => (
-                <span key={`${index}-${line}`}>{line}</span>
-              ))}
-            </div>
-          }
-        >
-          <Tag
-            className="bar-status"
-            icon={<CloudSyncOutlined />}
-            color={session ? 'success' : 'default'}
-          >
-            {phaseCopy[phase]}
-          </Tag>
-        </Tooltip>
-
         <span className="bar-device" title={deviceTitle}>
           <MobileOutlined />
           {devices.length > 0 ? (
@@ -132,32 +116,35 @@ export function PhoneStage({
           {deviceInfo?.androidVersion ? <em>Android {deviceInfo.androidVersion}</em> : null}
         </span>
 
-        <span className="bar-checks">
-          {checks.map((item) => (
-            <Tooltip key={item.label} title={`${item.label}: ${item.value}`}>
-              <span
-                className={`bar-check${item.ok ? ' is-ok' : ' is-warn'}`}
-                aria-label={`${item.label}: ${item.value}`}
-              >
-                <CheckCircleFilled />
-              </span>
-            </Tooltip>
-          ))}
-        </span>
-
-        <Button
-          className="bar-action"
-          aria-label={castActionLabel}
-          size="small"
-          type={session ? 'default' : 'primary'}
-          danger={Boolean(session)}
-          icon={session ? <StopOutlined /> : <PlayCircleOutlined />}
-          disabled={!support.supported || isConnecting}
-          loading={isConnecting}
-          onClick={onCastToggle}
+        <Tooltip
+          title={
+            <div className="bar-tooltip">
+              <span>{castActionLabel}</span>
+              <span>{phaseDetail}</span>
+              {checks.map((item) => (
+                <span key={item.label}>
+                  {item.label}: {item.value}
+                </span>
+              ))}
+              {serverLogs.slice(0, 4).map((line, index) => (
+                <span key={`${index}-${line}`}>{line}</span>
+              ))}
+            </div>
+          }
         >
-          {castActionLabel}
-        </Button>
+          <Button
+            className="bar-action"
+            aria-label={castActionLabel}
+            size="small"
+            shape="circle"
+            type={session ? 'default' : 'primary'}
+            danger={Boolean(session)}
+            icon={session ? <StopOutlined /> : <PlayCircleOutlined />}
+            disabled={!support.supported || isConnecting}
+            loading={isConnecting}
+            onClick={onCastToggle}
+          />
+        </Tooltip>
       </header>
 
       {castError && (
@@ -200,6 +187,39 @@ export function PhoneStage({
               </div>
             )}
           </div>
+        </div>
+
+        <div className="phone-keys" role="group" aria-label="Android navigation buttons">
+          <Tooltip title="返回" placement="right">
+            <Button
+              className="phone-key"
+              aria-label="返回"
+              shape="circle"
+              icon={<ArrowLeftOutlined />}
+              disabled={!session}
+              onClick={() => onNavKey?.('back')}
+            />
+          </Tooltip>
+          <Tooltip title="主屏幕" placement="right">
+            <Button
+              className="phone-key"
+              aria-label="主屏幕"
+              shape="circle"
+              icon={<HomeOutlined />}
+              disabled={!session}
+              onClick={() => onNavKey?.('home')}
+            />
+          </Tooltip>
+          <Tooltip title="最近任务" placement="right">
+            <Button
+              className="phone-key"
+              aria-label="最近任务"
+              shape="circle"
+              icon={<AppstoreOutlined />}
+              disabled={!session}
+              onClick={() => onNavKey?.('recents')}
+            />
+          </Tooltip>
         </div>
       </div>
     </section>
