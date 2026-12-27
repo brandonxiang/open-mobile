@@ -19,7 +19,7 @@ import {
   type DeviceUiSnapshot,
 } from '@/services/memoryApi';
 import { cleanRecordedSteps } from '../../server/memory/recording-cleanup';
-import { translate } from '@/i18n';
+import { getLocale, translate } from '@/i18n';
 
 export type RecordedPointerType = 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel';
 
@@ -133,7 +133,11 @@ export function useMemoryRecorder(options: UseMemoryRecorderOptions) {
       const screen = screenRef.current;
       const anchor =
         snapshot && screen ? anchorFromPoint(snapshot.nodes, point, screen) : undefined;
-      const step: MemoryStepInput = { action, point, title: describeAction(action, anchor) };
+      const step: MemoryStepInput = {
+        action,
+        point,
+        title: describeAction(action, anchor, getLocale()),
+      };
       if (anchor) step.anchor = anchor;
       appendStep(memoryId, step);
     },
@@ -318,7 +322,7 @@ export function useMemoryRecorder(options: UseMemoryRecorderOptions) {
       const memoryId = memoryIdRef.current;
       if (!memoryId) return;
       const action: MemoryAction = { tool: 'key', key };
-      appendStep(memoryId, { action, title: describeAction(action) });
+      appendStep(memoryId, { action, title: describeAction(action, undefined, getLocale()) });
     },
     [appendStep],
   );
@@ -329,7 +333,7 @@ export function useMemoryRecorder(options: UseMemoryRecorderOptions) {
       const memoryId = memoryIdRef.current;
       if (!memoryId) return;
       const action: MemoryAction = { tool: 'type', text };
-      appendStep(memoryId, { action, title: describeAction(action) });
+      appendStep(memoryId, { action, title: describeAction(action, undefined, getLocale()) });
     },
     [appendStep],
   );

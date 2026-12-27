@@ -1,3 +1,5 @@
+import { t, type ServerLocale } from '../i18n';
+
 export type ShellResult = {
   exitCode: number;
   stdout: string;
@@ -20,12 +22,18 @@ export interface ListAppsOptions {
 export async function launchAndroidApp(
   runShell: ShellRunner,
   target: AppLaunchTarget,
+  locale: ServerLocale = 'zh',
 ): Promise<string> {
   const explicitPackage = target.packageName?.trim();
   const appName =
     target.appName?.trim() || (!isLikelyPackageName(explicitPackage) ? explicitPackage : undefined);
   if (explicitPackage && isLikelyPackageName(explicitPackage)) {
-    const directResult = await tryLaunchPackage(runShell, explicitPackage, target.activityName);
+    const directResult = await tryLaunchPackage(
+      runShell,
+      explicitPackage,
+      target.activityName,
+      locale,
+    );
     if (directResult.ok) {
       return directResult.packageName;
     }
@@ -34,17 +42,22 @@ export async function launchAndroidApp(
     }
   }
   if (!appName) {
-    throw new Error('需要提供 app 显示名或 Android package name。');
+    throw new Error(t(locale, 'replay.launcher.needApp'));
   }
-  const resolvedPackage = await resolveLaunchablePackage(runShell, appName);
-  const launchResult = await tryLaunchPackage(runShell, resolvedPackage);
+  const resolvedPackage = await resolveLaunchablePackage(runShell, appName, locale);
+  const launchResult = await tryLaunchPackage(runShell, resolvedPackage, undefined, locale);
   if (!launchResult.ok) {
     throw new Error(launchResult.error);
   }
   return launchResult.packageName;
 }
 
-async function tryLaunchPackage(runShell: ShellRunner, packageName: string, activityName?: string) {
+async function tryLaunchPackage(
+  runShell: ShellRunner,
+  packageName: string,
+  activityName?: string,
+  locale: ServerLocale = 'zh',
+) {
   const command = activityName
     ? ['am', 'start', '-W', '-n', `${packageName}/${activityName}`]
     : ['monkey', '-p', packageName, '-c', 'android.intent.category.LAUNCHER', '1'];
@@ -54,7 +67,7 @@ async function tryLaunchPackage(runShell: ShellRunner, packageName: string, acti
     return {
       ok: false as const,
       packageName,
-      error: formatLaunchFailure(output, packageName),
+      error: formatLaunchFailure(output, packageName, locale),
     };
   }
   return {
@@ -64,18 +77,26 @@ async function tryLaunchPackage(runShell: ShellRunner, packageName: string, acti
 }
 
 /** Turns raw `monkey` output (with noisy `bash arg:` lines) into a short user-facing error. */
-export function formatLaunchFailure(output: string, packageName: string): string {
+export function formatLaunchFailure(
+  output: string,
+  packageName: string,
+  locale: ServerLocale = 'zh',
+): string {
   const normalized = output.replace(/\s+/g, ' ').trim();
   if (/No activities found|monkey aborted/i.test(normalized)) {
-    return `设备上没有可启动的应用 ${packageName}（未安装或没有启动入口）。`;
+    return t(locale, 'replay.launcher.noLauncher', { packageName });
   }
   const cleaned = normalized.replace(/bash arg:\s*/gi, '').trim();
-  if (!cleaned) return `Android 无法启动 ${packageName}。`;
+  if (!cleaned) return t(locale, 'replay.launcher.cannotLaunch', { packageName });
   const summary = cleaned.length > 160 ? `${cleaned.slice(0, 160)}…` : cleaned;
-  return `Android 无法启动 ${packageName}：${summary}`;
+  return t(locale, 'replay.launcher.cannotLaunchDetail', { packageName, summary });
 }
 
-async function resolveLaunchablePackage(runShell: ShellRunner, appName: string) {
+async function resolveLaunchablePackage(
+  runShell: ShellRunner,
+  appName: string,
+  locale: ServerLocale = 'zh',
+) {
   const activities = await listLauncherActivities(runShell);
   const candidates = createAppSearchTokens(appName);
   const match = activities.find((activity) => {
@@ -98,9 +119,7 @@ async function resolveLaunchablePackage(runShell: ShellRunner, appName: string) 
   if (labelMatch) {
     return labelMatch;
   }
-  throw new Error(
-    `没有找到可启动的 ${appName}。如果显示名无法匹配，请输入 Android package name，例如“打开 com.example.app”。`,
-  );
+  throw new Error(t(locale, 'replay.launcher.notResolvable', { appName }));
 }
 
 async function findPackageByLabel(

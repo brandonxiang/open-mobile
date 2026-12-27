@@ -1,3 +1,4 @@
+import { LocaleError } from '../i18n';
 import type { AdbClient } from './adb';
 import { readForegroundApp, readScreenSize } from './device-context';
 import type { ScreenSize } from '../memory/memory-model';
@@ -25,9 +26,9 @@ export async function readUiState(adb: AdbClient, serial: string): Promise<Devic
   const xml = extractUiXml(dump.stdout);
   if (!xml) {
     const output = `${dump.stdout}\n${dump.stderr}`.trim();
-    throw new Error(
-      `读取控件树失败${output ? `：${output.slice(0, 200)}` : ''}。当前界面可能正在加载或没有可读控件。`,
-    );
+    throw output
+      ? new LocaleError('device.ui.dumpFailedDetail', { detail: output.slice(0, 200) })
+      : new LocaleError('device.ui.dumpFailed');
   }
   const state: DeviceUiState = { nodes: parseUiDump(xml) };
   const packageName = foreground?.split('/')[0]?.trim();

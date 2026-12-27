@@ -15,16 +15,19 @@ import {
   stopAgentRecording,
 } from '../agent/agent-recording';
 import { DEVICE_API_PREFIX, handleDeviceRequest } from './device-routes';
+import { localizeErrorMessage, localeFromRequest, t, type ServerLocale } from '../i18n';
 import { handleMemoryRequest, isMemoryPath } from './memory-routes';
 import { readConversationHistory } from '../agent/agent-history';
 import { listAvailableModels, loadPromptTemplates, resolveProjectRoot } from '../agent/pi-runtime';
 
 const API_PREFIX = '/api/agent/';
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
-const BUILTIN_PROMPTS = [
-  { name: '/clear', description: '清空当前会话消息', argumentHint: undefined },
-  { name: '/new', description: '新建会话', argumentHint: undefined },
-];
+function builtinPrompts(locale: ServerLocale) {
+  return [
+    { name: '/clear', description: t(locale, 'http.builtinClear'), argumentHint: undefined },
+    { name: '/new', description: t(locale, 'http.builtinNew'), argumentHint: undefined },
+  ];
+}
 
 type Next = (error?: unknown) => void;
 
@@ -39,7 +42,7 @@ export function createAgentMiddleware() {
         }
         sendJson(res, 500, {
           ok: false,
-          error: error instanceof Error ? error.message : String(error),
+          error: localizeErrorMessage(error, localeFromRequest(req)),
         });
       });
       return;
@@ -52,7 +55,7 @@ export function createAgentMiddleware() {
         }
         sendJson(res, 500, {
           ok: false,
-          error: error instanceof Error ? error.message : String(error),
+          error: localizeErrorMessage(error, localeFromRequest(req)),
         });
       });
       return;
@@ -63,7 +66,7 @@ export function createAgentMiddleware() {
     }
 
     handleRequest(url.pathname.slice(API_PREFIX.length), req, res).catch((error) => {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = localizeErrorMessage(error, localeFromRequest(req));
       if (res.headersSent) {
         res.end();
         return;
@@ -74,6 +77,7 @@ export function createAgentMiddleware() {
 }
 
 async function handleRequest(pathname: string, req: IncomingMessage, res: ServerResponse) {
+  const locale = localeFromRequest(req);
   if (req.method === 'GET' && pathname === 'health') {
     sendJson(res, 200, { ok: true });
     return;
@@ -86,7 +90,7 @@ async function handleRequest(pathname: string, req: IncomingMessage, res: Server
 
   if (req.method === 'GET' && pathname === 'prompts') {
     const templates = await loadPromptTemplates(resolveProjectRoot());
-    sendJson(res, 200, { ok: true, prompts: [...BUILTIN_PROMPTS, ...templates] });
+    sendJson(res, 200, { ok: true, prompts: [...builtinPrompts(locale), ...templates] });
     return;
   }
 
@@ -94,19 +98,19 @@ async function handleRequest(pathname: string, req: IncomingMessage, res: Server
     const url = new URL(req.url ?? '/', 'http://localhost');
     const conversationId = url.searchParams.get('conversationId')?.trim();
     if (!conversationId) {
-      sendJson(res, 400, { ok: false, error: '缺少 conversationId 参数' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.missingConversationId') });
       return;
     }
     sendJson(res, 200, {
       ok: true,
-      messages: readConversationHistory(conversationId, resolveProjectRoot()),
+      messages: readConversationHistory(conversationId, resolveProjectRoot(), undefined, locale),
     });
     return;
   }
 
   if (req.method === 'POST' && pathname === 'run') {
     const body = await readJson<AgentRunRequest>(req);
-    await streamRun(body, res);
+    await streamRun({ ...body, locale: body.locale ?? locale }, res);
     return;
   }
 
@@ -137,7 +141,7 @@ async function handleRequest(pathname: string, req: IncomingMessage, res: Server
     const url = new URL(req.url ?? '/', 'http://localhost');
     const conversationId = url.searchParams.get('conversationId')?.trim();
     if (!conversationId) {
-      sendJson(res, 400, { ok: false, error: '缺少 conversationId 参数' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.missingConversationId') });
       return;
     }
     sendJson(res, 200, { ok: true, recording: getAgentRecordingStatus(conversationId) });
@@ -149,13 +153,14 @@ async function handleRequest(pathname: string, req: IncomingMessage, res: Server
     const body = await readJson<{ conversationId?: string }>(req);
     const conversationId = body.conversationId?.trim();
     if (!conversationId) {
-      sendJson(res, 400, { ok: false, error: '缺少 conversationId 参数' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.missingConversationId') });
       return;
     }
     try {
       if (action === 'start') {
         const memory = startAgentRecording(conversationId, {
           activeRun: getActiveRunInfo(conversationId),
+          locale,
         });
         sendJson(res, 200, {
           ok: true,
@@ -182,17 +187,20 @@ async function handleRequest(pathname: string, req: IncomingMessage, res: Server
         return;
       }
     } catch (error) {
-      sendJson(res, 400, {
-        ok: false,
-        error: error instanceof Error ? error.message : String(error),
-      });
+      sendJson(res, 400, { ok: false, error: localizeErrorMessage(error, locale) });
       return;
     }
-    sendJson(res, 404, { ok: false, error: `Unknown recording endpoint: ${pathname}` });
+    sendJson(res, 404, {
+      ok: false,
+      error: t(locale, 'http.unknownRecordingEndpoint', { path: pathname }),
+    });
     return;
   }
 
-  sendJson(res, 404, { ok: false, error: `Unknown agent endpoint: ${pathname}` });
+  sendJson(res, 404, {
+    ok: false,
+    error: t(locale, 'http.unknownAgentEndpoint', { path: pathname }),
+  });
 }
 
 async function streamRun(body: AgentRunRequest, res: ServerResponse) {

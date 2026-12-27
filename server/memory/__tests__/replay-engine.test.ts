@@ -448,6 +448,32 @@ describe('replayMemory', () => {
       { steps: 2 },
     ]);
   });
+  it('reports failures in the requested language', async () => {
+    const { adb } = createFakeAdb({
+      screens: [[{ text: 'something else', bounds: [0, 0, 1080, 100] }]],
+    });
+    const memory = memoryWith([
+      {
+        id: 's1',
+        title: 'Tap check-in',
+        action: { tool: 'tap', x: 540, y: 600 },
+        anchor: anchorCheckin,
+      },
+    ]);
+    const { now, sleep } = timing();
+
+    const result = await replayMemory(memory, {
+      adb,
+      serial: 'serial-1',
+      now,
+      sleep,
+      locale: 'en',
+    });
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toBe('Target node not found: Tap check-in');
+    expect(listReplayRuns(memory.id)[0]?.error).toBe('Target node not found: Tap check-in');
+  });
 });
 
 describe('replay history', () => {

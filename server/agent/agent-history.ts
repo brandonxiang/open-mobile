@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
+import { t, type ServerLocale } from '../i18n';
 
 /** UI-facing message shapes (structurally identical to `src/agent/types.ts`). */
 export type HistoryToolStatus = 'running' | 'done' | 'failed';
@@ -74,6 +75,7 @@ export function readConversationHistory(
   conversationId: string,
   cwd: string,
   sessionFile?: string,
+  locale: ServerLocale = 'zh',
 ): HistoryMessage[] {
   const dir = sessionDirFor(conversationId);
   const file = sessionFile ?? findLatestSessionFile(dir);
@@ -84,14 +86,14 @@ export function readConversationHistory(
       .getEntries()
       .filter((entry) => entry.type === 'message')
       .map((entry) => (entry as { message: unknown }).message);
-    return buildHistory(messages);
+    return buildHistory(messages, locale);
   } catch {
     return [];
   }
 }
 
 /** Pure mapper from pi `Message` objects to UI chat messages. */
-export function buildHistory(messages: unknown[]): HistoryMessage[] {
+export function buildHistory(messages: unknown[], locale: ServerLocale = 'zh'): HistoryMessage[] {
   const result: HistoryMessage[] = [];
   let currentAssistant: Extract<HistoryMessage, { role: 'assistant' }> | undefined;
   let index = 0;
@@ -157,9 +159,10 @@ export function buildHistory(messages: unknown[]): HistoryMessage[] {
         }
       }
       if (message.errorMessage) {
-        currentAssistant.text += currentAssistant.text
-          ? `\n\nAI 请求失败：${message.errorMessage}`
-          : `AI 请求失败：${message.errorMessage}`;
+        const failure = t(locale, 'agent.requestFailedPrefix', {
+          message: message.errorMessage,
+        });
+        currentAssistant.text += currentAssistant.text ? `\n\n${failure}` : failure;
       }
       continue;
     }

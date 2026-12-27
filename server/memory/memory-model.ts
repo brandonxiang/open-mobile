@@ -1,4 +1,5 @@
 import type { UiBounds, UiNode } from '../device/ui-tree';
+import { LocaleError, t, type ServerLocale } from '../i18n';
 import type { MemorySchedule } from './schedule';
 
 export interface ScreenSize {
@@ -225,25 +226,34 @@ function resolveByBounds(
   return best?.node;
 }
 
-export function describeAction(action: MemoryAction, anchor?: MemoryAnchor): string {
+export function describeAction(
+  action: MemoryAction,
+  anchor?: MemoryAnchor,
+  locale: ServerLocale = 'zh',
+): string {
   switch (action.tool) {
     case 'tap': {
       const long = (action.durationMs ?? 0) > 0;
       const target = anchorLabel(anchor) ?? `(${action.x}, ${action.y})`;
-      return `${long ? '长按' : '点击'} ${target}`;
+      return t(locale, long ? 'step.longPress' : 'step.tap', { target });
     }
     case 'swipe':
-      return `滑动 (${action.fromX}, ${action.fromY}) → (${action.toX}, ${action.toY})`;
+      return t(locale, 'step.swipe', {
+        fromX: action.fromX,
+        fromY: action.fromY,
+        toX: action.toX,
+        toY: action.toY,
+      });
     case 'type':
-      return `输入文本「${truncate(action.text, 24)}」`;
+      return t(locale, 'step.type', { text: truncate(action.text, 24) });
     case 'key':
-      return `按键 ${action.key}`;
+      return t(locale, 'step.key', { key: action.key });
     case 'app': {
-      const target = action.packageName || action.appName || '应用';
-      return `启动 ${target}`;
+      const target = action.packageName || action.appName || t(locale, 'step.appDefault');
+      return t(locale, 'step.app', { target });
     }
     default:
-      return '未知操作';
+      return t(locale, 'step.unknown');
   }
 }
 
@@ -270,9 +280,10 @@ export function appendSteps(
   now = new Date().toISOString(),
 ): Memory {
   if (memory.source !== source) {
-    throw new Error(
-      `不能向 ${memory.source} 记忆追加 ${source} 步骤：一条记忆只能有一种录制来源。`,
-    );
+    throw new LocaleError('memory.sourceMismatch', {
+      memorySource: memory.source,
+      source,
+    });
   }
   return { ...memory, steps: [...memory.steps, ...steps], updatedAt: now };
 }

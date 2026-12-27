@@ -1,4 +1,5 @@
 import { readScreenSize } from '../device/device-context';
+import { LocaleError, localizeErrorMessage, t, type ServerLocale } from '../i18n';
 import {
   anchorFromPoint,
   describeAction,
@@ -25,6 +26,7 @@ interface ActiveRecording {
   memoryId: string;
   memoryName: string;
   conversationId: string;
+  locale: ServerLocale;
   runId?: string;
   screen?: ScreenSize;
   stepCount: number;
@@ -44,18 +46,16 @@ export interface AgentRecordingStatus {
 
 export interface StartAgentRecordingOptions {
   activeRun?: { runId: string; serial?: string };
+  locale?: ServerLocale;
 }
 
 const recordings = new Map<string, ActiveRecording>();
 const finished = new Map<string, { id: string; name: string; stepCount: number }>();
 
-function agentMemoryName(now = new Date()) {
+function agentMemoryName(locale: ServerLocale, now = new Date()) {
   const pad = (value: number) => String(value).padStart(2, '0');
-  return `Agent 录制 ${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-}
-
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
+  const time = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  return t(locale, 'agent.recordingName', { time });
 }
 
 /** Drops empty clicks and merges duplicate swipes once the recording ends. */
@@ -72,11 +72,12 @@ export function startAgentRecording(
   conversationId: string,
   options: StartAgentRecordingOptions = {},
 ): Memory {
+  const locale = options.locale ?? 'zh';
   if (recordings.has(conversationId)) {
-    throw new Error('当前会话已经在录制 Agent 操作');
+    throw new LocaleError('agent.alreadyRecording', undefined, locale);
   }
   const memory = createMemory({
-    name: agentMemoryName(),
+    name: agentMemoryName(locale),
     source: 'agent',
     device: options.activeRun?.serial ? { serial: options.activeRun.serial } : undefined,
   });
@@ -84,6 +85,7 @@ export function startAgentRecording(
     memoryId: memory.id,
     memoryName: memory.name,
     conversationId,
+    locale,
     stepCount: 0,
     queue: Promise.resolve(),
   };
@@ -145,14 +147,14 @@ export function recordAgentToolExecution(
       recording.stepCount += 1;
     })
     .catch((error) => {
-      recording.error = errorMessage(error);
+      recording.error = localizeErrorMessage(error, recording.locale);
     });
   return recording.queue;
 }
 
 export async function stopAgentRecording(conversationId: string): Promise<Memory | undefined> {
   const recording = recordings.get(conversationId);
-  if (!recording) throw new Error('当前没有进行中的 Agent 录制');
+  if (!recording) throw new LocaleError('agent.noRecording');
   await recording.queue;
   applyStepCleanup(recording);
   recordings.delete(conversationId);
@@ -166,7 +168,7 @@ export async function stopAgentRecording(conversationId: string): Promise<Memory
 
 export async function discardAgentRecording(conversationId: string): Promise<void> {
   const recording = recordings.get(conversationId);
-  if (!recording) throw new Error('当前没有进行中的 Agent 录制');
+  if (!recording) throw new LocaleError('agent.noRecording');
   await recording.queue;
   recordings.delete(conversationId);
   finished.delete(conversationId);
@@ -288,7 +290,7 @@ async function buildAgentStep(
   }
   const step: MemoryStepInput = {
     action: parsed.action,
-    title: describeAction(parsed.action, anchor),
+    title: describeAction(parsed.action, anchor, recording.locale),
   };
   if (anchor) step.anchor = anchor;
   if (parsed.point) step.point = parsed.point;

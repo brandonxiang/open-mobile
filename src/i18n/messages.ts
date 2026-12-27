@@ -15,6 +15,7 @@ const zh = {
   'app.settings': '设置',
   'app.openSettings': '打开设置',
   'app.switchLanguage': '切换语言',
+  'app.language': '界面语言',
   'app.switchLanguageHint': 'English',
   'app.intro':
     '先连接一台开启 USB 调试的 Android 手机，或启动一台 Android 模拟器。右侧会把真实屏幕投到浏览器 canvas；我用 adb 操作设备时会先思考、过程中只显示折叠的操作块，最后只把答复留在对话里。',
@@ -286,6 +287,7 @@ const en: Record<MessageKey, string> = {
   'app.settings': 'Settings',
   'app.openSettings': 'Open settings',
   'app.switchLanguage': 'Switch language',
+  'app.language': 'Language',
   'app.switchLanguageHint': '中文',
   'app.intro':
     'Connect an Android phone with USB debugging enabled, or start an Android emulator. The live screen is mirrored into the canvas on the right; when I operate the device through adb I think first, fold the actions into a collapsible block, and leave only the answer in the chat.',

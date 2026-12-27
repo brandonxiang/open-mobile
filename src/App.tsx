@@ -11,7 +11,6 @@ import {
   MobileOutlined,
   PlusOutlined,
   SettingOutlined,
-  TranslationOutlined,
 } from '@ant-design/icons';
 import { Conversations } from '@ant-design/x';
 import type { ConversationItemType } from '@ant-design/x';
@@ -198,7 +197,7 @@ function resetAgentConversation(conversationId: string) {
 // ---- App ----
 
 function App() {
-  const { t, locale, toggleLocale } = useI18n();
+  const { t, locale, setLocale } = useI18n();
   const [inputValue, setInputValue] = useState('');
   const [phase, setPhase] = useState<AndroidCastPhase>('idle');
   const [phaseDetail, setPhaseDetail] = useState(() => translate('app.phase.ready'));
@@ -949,32 +948,17 @@ function App() {
             </div>
 
             <div className="sidebar-footer">
-              <div className="sidebar-footer-row">
-                <Tooltip title={t('app.switchLanguage')}>
-                  <button
-                    type="button"
-                    className="sidebar-setting-btn"
-                    aria-label={t('app.switchLanguage')}
-                    onClick={toggleLocale}
-                  >
-                    <TranslationOutlined />
-                  </button>
-                </Tooltip>
-                {!isSidebarCollapsed ? <span>{t('app.switchLanguageHint')}</span> : null}
-              </div>
-              <div className="sidebar-footer-row">
-                <Tooltip title={t('app.settings')}>
-                  <button
-                    type="button"
-                    className="sidebar-setting-btn"
-                    aria-label={t('app.openSettings')}
-                    onClick={() => setSettingsOpen(true)}
-                  >
-                    <SettingOutlined />
-                  </button>
-                </Tooltip>
-                {!isSidebarCollapsed ? <span>{t('app.settings')}</span> : null}
-              </div>
+              <Tooltip title={t('app.settings')}>
+                <button
+                  type="button"
+                  className="sidebar-setting-btn"
+                  aria-label={t('app.openSettings')}
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  <SettingOutlined />
+                </button>
+              </Tooltip>
+              {!isSidebarCollapsed ? <span>{t('app.settings')}</span> : null}
             </div>
           </aside>
 
@@ -1186,6 +1170,19 @@ function App() {
           <span style={{ color: 'var(--color-text-soft)', fontSize: 12, lineHeight: 1.5 }}>
             {t('app.approvalHint')}
           </span>
+          <label className="provider-label" style={{ margin: 0 }} htmlFor="app-language">
+            {t('app.language')}
+          </label>
+          <Select
+            id="app-language"
+            aria-label={t('app.language')}
+            value={locale}
+            options={[
+              { value: 'zh', label: '中文' },
+              { value: 'en', label: 'English' },
+            ]}
+            onChange={(next: 'zh' | 'en') => setLocale(next)}
+          />
         </div>
       </Modal>
     </ConfigProvider>

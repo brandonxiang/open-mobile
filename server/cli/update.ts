@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { t, type ServerLocale } from '../i18n';
 import { checkForUpdate, type GitRunner } from './update-check';
 
 export type PackageManager = 'pnpm' | 'yarn' | 'npm';
@@ -17,6 +18,8 @@ export interface UpdateOptions {
   gitRun?: GitRunner;
   install?: (command: string, args: string[]) => Promise<number>;
   gitPull?: (rootDir: string) => Promise<number>;
+  /** Language for the outcome message (default zh). */
+  locale?: ServerLocale;
 }
 
 export interface UpdateOutcome {
@@ -28,6 +31,7 @@ export interface UpdateOutcome {
 
 export async function runUpdate(options: UpdateOptions): Promise<UpdateOutcome> {
   const { packageName, currentVersion, rootDir } = options;
+  const locale = options.locale ?? 'zh';
 
   const check = await checkForUpdate({
     currentVersion,
@@ -42,7 +46,7 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateOutcome> 
     return {
       status: 'failed',
       current: currentVersion,
-      message: '无法从 registry 获取最新版本，请检查网络或 OPENMOB_REGISTRY',
+      message: t(locale, 'update.registryFailed'),
     };
   }
 
@@ -50,7 +54,7 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateOutcome> 
     return {
       status: 'failed',
       current: currentVersion,
-      message: '无法读取上游分支（git fetch 失败或没有配置上游）',
+      message: t(locale, 'update.upstreamFailed'),
     };
   }
 
@@ -58,7 +62,7 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateOutcome> 
     return {
       status: 'failed',
       current: currentVersion,
-      message: '当前不是 git 检出，也没有配置 OPENMOB_REGISTRY，无法检查或执行更新。',
+      message: t(locale, 'update.noSource'),
     };
   }
 
@@ -67,7 +71,7 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateOutcome> 
       status: 'up-to-date',
       current: currentVersion,
       latest: check.latest,
-      message: `已是最新版本 v${currentVersion}`,
+      message: t(locale, 'update.upToDate', { version: currentVersion }),
     };
   }
 
@@ -80,16 +84,16 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateOutcome> 
         status: 'failed',
         current: currentVersion,
         latest: check.latest,
-        message: `git pull 失败（退出码 ${exitCode}）。请手动执行 git pull，或先处理本地改动。`,
+        message: t(locale, 'update.pullFailed', { code: exitCode }),
       };
     }
 
-    const target = check.latest ? `v${check.latest}` : '最新提交';
+    const target = check.latest ? `v${check.latest}` : t(locale, 'update.latestCommit');
     return {
       status: 'updated',
       current: currentVersion,
       latest: check.latest,
-      message: `源码已更新到 ${target}（原来 v${currentVersion}）。请运行 vp install && vp run build 重新构建。`,
+      message: t(locale, 'update.sourceUpdated', { target, current: currentVersion }),
     };
   }
 
@@ -97,7 +101,7 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateOutcome> 
     return {
       status: 'failed',
       current: currentVersion,
-      message: '无法获取最新版本，请检查网络或 OPENMOB_REGISTRY',
+      message: t(locale, 'update.checkFailed'),
     };
   }
 
@@ -111,7 +115,11 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateOutcome> 
       status: 'failed',
       current: currentVersion,
       latest: check.latest,
-      message: `更新失败：${command} ${args.join(' ')} 退出码 ${exitCode}`,
+      message: t(locale, 'update.failed', {
+        command,
+        args: args.join(' '),
+        code: exitCode,
+      }),
     };
   }
 
@@ -119,7 +127,7 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateOutcome> 
     status: 'updated',
     current: currentVersion,
     latest: check.latest,
-    message: `已更新到 v${check.latest}（原来 v${currentVersion}）`,
+    message: t(locale, 'update.updated', { latest: check.latest, current: currentVersion }),
   };
 }
 

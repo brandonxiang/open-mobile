@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createAdbClient, type AdbClient } from '../device/adb';
 import { resolveDeviceSerial } from '../device/device-context';
 import { acquireDeviceLock, formatDeviceBusyError, releaseDeviceLock } from '../device/device-lock';
+import { LocaleError, localizeErrorMessage, localeFromRequest, t } from '../i18n';
 import type { MemoryStepInput, ScreenSize } from '../memory/memory-model';
 import {
   createMemory,
@@ -40,6 +41,7 @@ export async function handleMemoryRequest(
   res: ServerResponse,
   deps: MemoryRoutesDeps = {},
 ): Promise<boolean> {
+  const locale = localeFromRequest(req);
   const rest = pathname.slice(MEMORY_API_PREFIX.length).replace(/^\/+/, '');
   const segments = rest ? rest.split('/').map(decodeURIComponent) : [];
 
@@ -59,16 +61,16 @@ export async function handleMemoryRequest(
       }>(req);
       const source = body.source;
       if (source !== 'manual' && source !== 'agent') {
-        sendJson(res, 400, { ok: false, error: 'source 必须是 manual 或 agent' });
+        sendJson(res, 400, { ok: false, error: t(locale, 'http.sourceInvalid') });
         return true;
       }
       if (typeof body.name !== 'string') {
-        sendJson(res, 400, { ok: false, error: '缺少 name 参数' });
+        sendJson(res, 400, { ok: false, error: t(locale, 'http.missingName') });
         return true;
       }
       const steps = parseSteps(body.steps);
       if (!steps) {
-        sendJson(res, 400, { ok: false, error: '步骤缺少合法的 action' });
+        sendJson(res, 400, { ok: false, error: t(locale, 'http.invalidStepAction') });
         return true;
       }
       try {
@@ -82,7 +84,7 @@ export async function handleMemoryRequest(
         });
         sendJson(res, 200, { ok: true, memory });
       } catch (error) {
-        sendJson(res, 400, { ok: false, error: errorMessage(error) });
+        sendJson(res, 400, { ok: false, error: localizeErrorMessage(error, locale) });
       }
       return true;
     }
@@ -91,13 +93,13 @@ export async function handleMemoryRequest(
   if (segments.length === 1) {
     const id = segments[0]!;
     if (!isValidMemoryId(id)) {
-      sendJson(res, 400, { ok: false, error: '非法的记忆 id' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.invalidMemoryId') });
       return true;
     }
     if (req.method === 'GET') {
       const memory = readMemory(id);
       if (!memory) {
-        sendJson(res, 404, { ok: false, error: '记忆不存在' });
+        sendJson(res, 404, { ok: false, error: t(locale, 'http.memoryNotFound') });
         return true;
       }
       sendJson(res, 200, { ok: true, memory });
@@ -110,14 +112,14 @@ export async function handleMemoryRequest(
     if (req.method === 'PATCH') {
       const body = await readJson<{ name?: unknown }>(req);
       if (typeof body.name !== 'string') {
-        sendJson(res, 400, { ok: false, error: '缺少 name 参数' });
+        sendJson(res, 400, { ok: false, error: t(locale, 'http.missingName') });
         return true;
       }
       try {
         const memory = renameMemory(id, body.name);
         sendJson(res, 200, { ok: true, memory });
       } catch (error) {
-        sendJson(res, 400, { ok: false, error: errorMessage(error) });
+        sendJson(res, 400, { ok: false, error: localizeErrorMessage(error, locale) });
       }
       return true;
     }
@@ -126,28 +128,28 @@ export async function handleMemoryRequest(
   if (segments.length === 2 && segments[1] === 'steps' && req.method === 'PUT') {
     const id = segments[0]!;
     if (!isValidMemoryId(id)) {
-      sendJson(res, 400, { ok: false, error: '非法的记忆 id' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.invalidMemoryId') });
       return true;
     }
     const body = await readJson<{ steps?: unknown }>(req);
     if (!Array.isArray(body.steps)) {
-      sendJson(res, 400, { ok: false, error: 'steps 必须是数组' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.stepsMustBeArray') });
       return true;
     }
     const steps = parseSteps(body.steps);
     if (!steps) {
-      sendJson(res, 400, { ok: false, error: '步骤缺少合法的 action' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.invalidStepAction') });
       return true;
     }
     if (!readMemory(id)) {
-      sendJson(res, 404, { ok: false, error: '记忆不存在' });
+      sendJson(res, 404, { ok: false, error: t(locale, 'http.memoryNotFound') });
       return true;
     }
     try {
       const memory = replaceMemorySteps(id, steps);
       sendJson(res, 200, { ok: true, memory });
     } catch (error) {
-      sendJson(res, 400, { ok: false, error: errorMessage(error) });
+      sendJson(res, 400, { ok: false, error: localizeErrorMessage(error, locale) });
     }
     return true;
   }
@@ -155,34 +157,35 @@ export async function handleMemoryRequest(
   if (segments.length === 2 && segments[1] === 'steps' && req.method === 'POST') {
     const id = segments[0]!;
     if (!isValidMemoryId(id)) {
-      sendJson(res, 400, { ok: false, error: '非法的记忆 id' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.invalidMemoryId') });
       return true;
     }
     const body = await readJson<{ source?: unknown; steps?: unknown }>(req);
     const source = body.source;
     if (source !== 'manual' && source !== 'agent') {
-      sendJson(res, 400, { ok: false, error: 'source 必须是 manual 或 agent' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.sourceInvalid') });
       return true;
     }
     if (!Array.isArray(body.steps) || body.steps.length === 0) {
-      sendJson(res, 400, { ok: false, error: 'steps 必须是非空数组' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.stepsMustBeNonEmpty') });
       return true;
     }
     const steps = parseSteps(body.steps);
     if (!steps) {
-      sendJson(res, 400, { ok: false, error: '步骤缺少合法的 action' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.invalidStepAction') });
       return true;
     }
     if (!readMemory(id)) {
-      sendJson(res, 404, { ok: false, error: '记忆不存在' });
+      sendJson(res, 404, { ok: false, error: t(locale, 'http.memoryNotFound') });
       return true;
     }
     try {
       const memory = updateMemorySteps(id, source, steps);
       sendJson(res, 200, { ok: true, memory });
     } catch (error) {
-      const message = errorMessage(error);
-      sendJson(res, message.includes('一种录制来源') ? 409 : 400, { ok: false, error: message });
+      const message = localizeErrorMessage(error, locale);
+      const conflict = error instanceof LocaleError && error.i18nKey === 'memory.sourceMismatch';
+      sendJson(res, conflict ? 409 : 400, { ok: false, error: message });
     }
     return true;
   }
@@ -190,7 +193,7 @@ export async function handleMemoryRequest(
   if (segments.length === 2 && segments[1] === 'schedule' && req.method === 'POST') {
     const id = segments[0]!;
     if (!isValidMemoryId(id)) {
-      sendJson(res, 400, { ok: false, error: '非法的记忆 id' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.invalidMemoryId') });
       return true;
     }
     const body = await readJson<{ enabled?: unknown; rule?: unknown }>(req);
@@ -198,18 +201,18 @@ export async function handleMemoryRequest(
     try {
       schedule = normalizeSchedule(body);
     } catch (error) {
-      sendJson(res, 400, { ok: false, error: errorMessage(error) });
+      sendJson(res, 400, { ok: false, error: localizeErrorMessage(error, locale) });
       return true;
     }
     if (!readMemory(id)) {
-      sendJson(res, 404, { ok: false, error: '记忆不存在' });
+      sendJson(res, 404, { ok: false, error: t(locale, 'http.memoryNotFound') });
       return true;
     }
     try {
       const memory = updateMemorySchedule(id, schedule);
       sendJson(res, 200, { ok: true, memory });
     } catch (error) {
-      sendJson(res, 400, { ok: false, error: errorMessage(error) });
+      sendJson(res, 400, { ok: false, error: localizeErrorMessage(error, locale) });
     }
     return true;
   }
@@ -217,7 +220,7 @@ export async function handleMemoryRequest(
   if (segments.length === 2 && segments[1] === 'run' && req.method === 'POST') {
     const id = segments[0]!;
     if (!isValidMemoryId(id)) {
-      sendJson(res, 400, { ok: false, error: '非法的记忆 id' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.invalidMemoryId') });
       return true;
     }
     const body = await readJson<{ serial?: string; fromStep?: unknown }>(req).catch(
@@ -228,29 +231,32 @@ export async function handleMemoryRequest(
       fromStep !== undefined &&
       (typeof fromStep !== 'number' || !Number.isInteger(fromStep) || fromStep < 0)
     ) {
-      sendJson(res, 400, { ok: false, error: 'fromStep 必须是非负整数' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.fromStepInvalid') });
       return true;
     }
     const memory = readMemory(id);
     if (!memory) {
-      sendJson(res, 404, { ok: false, error: '记忆不存在' });
+      sendJson(res, 404, { ok: false, error: t(locale, 'http.memoryNotFound') });
       return true;
     }
     if (typeof fromStep === 'number' && fromStep >= memory.steps.length) {
-      sendJson(res, 400, { ok: false, error: 'fromStep 超出步骤数量' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.fromStepOutOfRange') });
       return true;
     }
     try {
       const adb = deps.adb ?? (defaultAdb ??= createAdbClient());
       const serial = await resolveDeviceSerial(adb, body.serial);
       if (!serial) {
-        sendJson(res, 409, { ok: false, error: '没有已连接的 Android 设备' });
+        sendJson(res, 409, { ok: false, error: t(locale, 'http.deviceNotConnected') });
         return true;
       }
       const holderId = `replay:${id}:${randomUUID()}`;
       const lock = acquireDeviceLock(serial, { holderId, kind: 'replay', memoryId: id });
       if (!lock.ok) {
-        sendJson(res, 409, { ok: false, error: formatDeviceBusyError(serial, lock.current) });
+        sendJson(res, 409, {
+          ok: false,
+          error: formatDeviceBusyError(serial, lock.current, locale),
+        });
         return true;
       }
       try {
@@ -258,13 +264,14 @@ export async function handleMemoryRequest(
           adb,
           serial,
           fromStep: typeof fromStep === 'number' ? fromStep : undefined,
+          locale,
         });
         sendJson(res, 200, { ok: true, run });
       } finally {
         releaseDeviceLock(serial, holderId);
       }
     } catch (error) {
-      sendJson(res, 400, { ok: false, error: errorMessage(error) });
+      sendJson(res, 400, { ok: false, error: localizeErrorMessage(error, locale) });
     }
     return true;
   }
@@ -272,12 +279,15 @@ export async function handleMemoryRequest(
   if (segments.length === 3 && segments[1] === 'record' && req.method === 'POST') {
     const id = segments[0]!;
     if (!isValidMemoryId(id)) {
-      sendJson(res, 400, { ok: false, error: '非法的记忆 id' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.invalidMemoryId') });
       return true;
     }
     const action = segments[2];
     if (action !== 'lock' && action !== 'unlock') {
-      sendJson(res, 404, { ok: false, error: `Unknown memories endpoint: ${pathname}` });
+      sendJson(res, 404, {
+        ok: false,
+        error: t(locale, 'http.unknownMemoryEndpoint', { path: pathname }),
+      });
       return true;
     }
     const body = await readJson<{ serial?: unknown }>(req).catch(
@@ -285,7 +295,7 @@ export async function handleMemoryRequest(
     );
     const serial = typeof body.serial === 'string' ? body.serial.trim() : '';
     if (!serial) {
-      sendJson(res, 400, { ok: false, error: '缺少 serial 参数' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.missingSerial') });
       return true;
     }
     if (action === 'unlock') {
@@ -296,7 +306,7 @@ export async function handleMemoryRequest(
       return true;
     }
     if (!readMemory(id)) {
-      sendJson(res, 404, { ok: false, error: '记忆不存在' });
+      sendJson(res, 404, { ok: false, error: t(locale, 'http.memoryNotFound') });
       return true;
     }
     const lock = acquireDeviceLock(serial, {
@@ -305,7 +315,10 @@ export async function handleMemoryRequest(
       memoryId: id,
     });
     if (!lock.ok) {
-      sendJson(res, 409, { ok: false, error: formatDeviceBusyError(serial, lock.current) });
+      sendJson(res, 409, {
+        ok: false,
+        error: formatDeviceBusyError(serial, lock.current, locale),
+      });
       return true;
     }
     sendJson(res, 200, { ok: true });
@@ -315,7 +328,7 @@ export async function handleMemoryRequest(
   if (segments.length === 2 && segments[1] === 'runs' && req.method === 'POST') {
     const id = segments[0]!;
     if (!isValidMemoryId(id)) {
-      sendJson(res, 400, { ok: false, error: '非法的记忆 id' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.invalidMemoryId') });
       return true;
     }
     const body = await readJson<{ serial?: unknown; fromStep?: unknown }>(req).catch(
@@ -323,31 +336,33 @@ export async function handleMemoryRequest(
     );
     const fromStep = parseFromStep(body.fromStep);
     if (fromStep === null) {
-      sendJson(res, 400, { ok: false, error: 'fromStep 必须是非负整数' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.fromStepInvalid') });
       return true;
     }
     const serialOverride = typeof body.serial === 'string' ? body.serial.trim() : undefined;
     const memory = readMemory(id);
     if (!memory) {
-      sendJson(res, 404, { ok: false, error: '记忆不存在' });
+      sendJson(res, 404, { ok: false, error: t(locale, 'http.memoryNotFound') });
       return true;
     }
     if (typeof fromStep === 'number' && fromStep >= memory.steps.length) {
-      sendJson(res, 400, { ok: false, error: 'fromStep 超出步骤数量' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.fromStepOutOfRange') });
       return true;
     }
     try {
       const adb = deps.adb ?? (defaultAdb ??= createAdbClient());
       const serial = await resolveDeviceSerial(adb, serialOverride);
       if (!serial) {
-        sendJson(res, 409, { ok: false, error: '没有已连接的 Android 设备' });
+        sendJson(res, 409, { ok: false, error: t(locale, 'http.deviceNotConnected') });
         return true;
       }
-      const run = startReplayRun({ memory, adb, serial, fromStep });
+      const run = startReplayRun({ memory, adb, serial, fromStep, locale });
       sendJson(res, 200, { ok: true, run });
     } catch (error) {
-      const message = errorMessage(error);
-      const conflict = message.includes('正在回放中') || message.includes('占用');
+      const message = localizeErrorMessage(error, locale);
+      const conflict =
+        error instanceof LocaleError &&
+        (error.i18nKey === 'replay.runningAlready' || error.i18nKey === 'lock.busy');
       sendJson(res, conflict ? 409 : 400, { ok: false, error: message });
     }
     return true;
@@ -356,12 +371,12 @@ export async function handleMemoryRequest(
   if (segments.length === 3 && segments[1] === 'runs' && req.method === 'GET') {
     const id = segments[0]!;
     if (!isValidMemoryId(id)) {
-      sendJson(res, 400, { ok: false, error: '非法的记忆 id' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.invalidMemoryId') });
       return true;
     }
     const snapshot = getReplayRunSnapshot(segments[2]!);
     if (!snapshot || snapshot.memoryId !== id) {
-      sendJson(res, 404, { ok: false, error: '运行记录不存在' });
+      sendJson(res, 404, { ok: false, error: t(locale, 'http.runNotFound') });
       return true;
     }
     sendJson(res, 200, { ok: true, run: snapshot });
@@ -376,16 +391,16 @@ export async function handleMemoryRequest(
   ) {
     const id = segments[0]!;
     if (!isValidMemoryId(id)) {
-      sendJson(res, 400, { ok: false, error: '非法的记忆 id' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.invalidMemoryId') });
       return true;
     }
     const snapshot = getReplayRunSnapshot(segments[2]!);
     if (!snapshot || snapshot.memoryId !== id) {
-      sendJson(res, 404, { ok: false, error: '运行记录不存在' });
+      sendJson(res, 404, { ok: false, error: t(locale, 'http.runNotFound') });
       return true;
     }
     if (!cancelReplayRun(segments[2]!)) {
-      sendJson(res, 409, { ok: false, error: '该运行已结束' });
+      sendJson(res, 409, { ok: false, error: t(locale, 'http.runFinished') });
       return true;
     }
     sendJson(res, 200, { ok: true });
@@ -395,14 +410,17 @@ export async function handleMemoryRequest(
   if (segments.length === 2 && segments[1] === 'runs' && req.method === 'GET') {
     const id = segments[0]!;
     if (!isValidMemoryId(id)) {
-      sendJson(res, 400, { ok: false, error: '非法的记忆 id' });
+      sendJson(res, 400, { ok: false, error: t(locale, 'http.invalidMemoryId') });
       return true;
     }
     sendJson(res, 200, { ok: true, runs: listReplayRuns(id) });
     return true;
   }
 
-  sendJson(res, 404, { ok: false, error: `Unknown memories endpoint: ${pathname}` });
+  sendJson(res, 404, {
+    ok: false,
+    error: t(locale, 'http.unknownMemoryEndpoint', { path: pathname }),
+  });
   return true;
 }
 
@@ -459,10 +477,6 @@ function parseSteps(value: unknown): MemoryStepInput[] | undefined {
     steps.push(step);
   }
   return steps;
-}
-
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function readJson<T>(req: IncomingMessage): Promise<T> {

@@ -1,3 +1,5 @@
+import { t, type ServerLocale } from '../i18n';
+
 export type DeviceLockKind = 'replay' | 'scheduled' | 'manual-recording' | 'agent-run';
 
 export interface DeviceLockInfo {
@@ -17,11 +19,11 @@ export type AcquireDeviceLockResult =
   | { ok: true; lock: DeviceLockInfo }
   | { ok: false; current: DeviceLockInfo };
 
-const DEVICE_LOCK_LABELS: Record<DeviceLockKind, string> = {
-  replay: '回放',
-  scheduled: '定时任务',
-  'manual-recording': '手动录制',
-  'agent-run': 'Agent 操作',
+const DEVICE_LOCK_KEYS: Record<DeviceLockKind, Parameters<typeof t>[1]> = {
+  replay: 'lock.kind.replay',
+  scheduled: 'lock.kind.scheduled',
+  'manual-recording': 'lock.kind.manual',
+  'agent-run': 'lock.kind.agent',
 };
 
 const locks = new Map<string, DeviceLockInfo>();
@@ -29,13 +31,20 @@ const locks = new Map<string, DeviceLockInfo>();
 /** Abandoned manual recordings (closed tab) stop blocking the device after this long. */
 const MANUAL_RECORDING_LOCK_TTL_MS = 60 * 60 * 1000;
 
-export function deviceLockKindLabel(kind: DeviceLockKind): string {
-  return DEVICE_LOCK_LABELS[kind] ?? kind;
+export function deviceLockKindLabel(kind: DeviceLockKind, locale: ServerLocale = 'zh'): string {
+  return t(locale, DEVICE_LOCK_KEYS[kind] ?? (kind as never));
 }
 
 /** Human-readable reason a device is unavailable. */
-export function formatDeviceBusyError(serial: string, current: DeviceLockInfo): string {
-  return `设备 ${serial} 正在被${deviceLockKindLabel(current.kind)}占用，请稍后再试。`;
+export function formatDeviceBusyError(
+  serial: string,
+  current: DeviceLockInfo,
+  locale: ServerLocale = 'zh',
+): string {
+  return t(locale, 'lock.busy', {
+    serial,
+    kind: deviceLockKindLabel(current.kind, locale),
+  });
 }
 
 export function getDeviceLock(serial: string): DeviceLockInfo | undefined {

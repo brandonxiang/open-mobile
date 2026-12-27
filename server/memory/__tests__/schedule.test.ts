@@ -101,4 +101,25 @@ describe('formatSchedule', () => {
       ),
     ).toBe('每周一、三 08:30');
   });
+
+  it('formats schedules in English', () => {
+    expect(
+      formatSchedule(
+        normalizeSchedule({ enabled: true, rule: { kind: 'interval', everyMinutes: 30 } }),
+        'en',
+      ),
+    ).toBe('Every 30 min');
+    expect(
+      formatSchedule(
+        normalizeSchedule({ enabled: true, rule: { kind: 'daily', at: '09:00' } }),
+        'en',
+      ),
+    ).toBe('Daily 09:00');
+    expect(
+      formatSchedule(
+        normalizeSchedule({ enabled: true, rule: { kind: 'weekly', days: [1, 3], at: '08:30' } }),
+        'en',
+      ),
+    ).toBe('Weekly Mon, Wed 08:30');
+  });
 });

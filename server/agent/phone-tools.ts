@@ -3,6 +3,7 @@ import { defineTool } from '@earendil-works/pi-coding-agent';
 import { escapeShellArg, type AdbClient } from '../device/adb';
 import { launchAndroidApp, listInstalledPackages, type ShellRunner } from '../device/app-launcher';
 import { readForegroundApp } from '../device/device-context';
+import { t, type ServerLocale } from '../i18n';
 import {
   extractUiXml,
   formatUiNodes,
@@ -38,6 +39,8 @@ export interface PhoneToolContext {
   requestApproval: (request: ToolApprovalRequest) => Promise<boolean>;
   /** Optional observer invoked after a tool runs successfully (agent memory recording). */
   onToolExecuted?: (record: ToolExecutionRecord) => void | Promise<void>;
+  /** Language for approval summaries and tool results (default zh). */
+  locale?: ServerLocale;
 }
 
 export interface PhoneToolDeps {
@@ -105,41 +108,46 @@ export function classifyToolRisk(name: string, args: Record<string, unknown>): T
   return 'high';
 }
 
-export function describeToolCall(name: string, args: Record<string, unknown>): string {
+export function describeToolCall(
+  name: string,
+  args: Record<string, unknown>,
+  locale: ServerLocale = 'zh',
+): string {
   switch (name) {
     case 'ui':
-      return '读取控件树';
+      return t(locale, 'tool.uiSummary');
     case 'screenshot':
-      return '截取屏幕';
+      return t(locale, 'tool.screenshotSummary');
     case 'tap': {
       const node = numberArg(args.node);
       const x = numberArg(args.x) ?? '?';
       const y = numberArg(args.y) ?? '?';
-      const target = node !== undefined ? `节点 #${node}` : `(${x}, ${y})`;
+      const target = node !== undefined ? t(locale, 'tool.targetNode', { node }) : `(${x}, ${y})`;
       const long = (numberArg(args.durationMs) ?? 0) > 0;
-      return `${long ? '长按' : '点击'} ${target}`;
+      return t(locale, long ? 'step.longPress' : 'step.tap', { target });
     }
     case 'swipe': {
       const fromX = numberArg(args.fromX) ?? '?';
       const fromY = numberArg(args.fromY) ?? '?';
       const toX = numberArg(args.toX) ?? '?';
       const toY = numberArg(args.toY) ?? '?';
-      return `滑动 (${fromX}, ${fromY}) → (${toX}, ${toY})`;
+      return t(locale, 'tool.swipe', { fromX, fromY, toX, toY });
     }
     case 'type':
-      return `输入文本「${truncate(argString(args.text), 24)}」`;
+      return t(locale, 'tool.type', { text: truncate(argString(args.text), 24) });
     case 'key':
-      return `按键 ${argString(args.key)}`;
+      return t(locale, 'tool.key', { key: argString(args.key) });
     case 'app': {
       const action = argString(args.action);
       if (action === 'launch') {
-        const target = argString(args.packageName) || argString(args.appName) || '未知应用';
-        return `启动应用 ${target}`;
+        const target =
+          argString(args.packageName) || argString(args.appName) || t(locale, 'tool.appUnknown');
+        return t(locale, 'tool.appLaunch', { target });
       }
-      return action === 'current' ? '查询前台应用' : '列出已安装应用';
+      return action === 'current' ? t(locale, 'tool.appCurrent') : t(locale, 'tool.appList');
     }
     case 'adbShell':
-      return `执行 adb shell：${truncate(argString(args.command), 60)}`;
+      return t(locale, 'tool.adbShell', { command: truncate(argString(args.command), 60) });
     default:
       return name;
   }
@@ -167,8 +175,9 @@ export function createPhoneTools(deps: PhoneToolDeps) {
     executor: (ctx: PhoneToolContext, shell: ShellRunner) => Promise<ToolSuccess>,
   ): Promise<ToolSuccess> => {
     const ctx = deps.getContext();
+    const locale = ctx.locale ?? 'zh';
     const risk = classifyToolRisk(name, args);
-    const summary = describeToolCall(name, args);
+    const summary = describeToolCall(name, args, locale);
     const approved = await ctx.requestApproval({
       toolCallId,
       name,
@@ -177,7 +186,7 @@ export function createPhoneTools(deps: PhoneToolDeps) {
       summary,
     });
     if (!approved) {
-      throw new Error(`用户拒绝执行该操作（${summary}）。请换一种方式或向用户说明。`);
+      throw new Error(t(locale, 'agent.approvalRejected', { summary }));
     }
     const shell: ShellRunner = async (command) => ctx.adb.shellArgs(ctx.serial, command);
     const result = await executor(ctx, shell);
@@ -203,18 +212,20 @@ export function createPhoneTools(deps: PhoneToolDeps) {
             ctx.serial,
             'uiautomator dump /data/local/tmp/window_dump.xml >/dev/null 2>&1; cat /data/local/tmp/window_dump.xml',
           );
+          const locale = ctx.locale ?? 'zh';
           const xml = extractUiXml(result.stdout);
           if (!xml) {
             const output = `${result.stdout}\n${result.stderr}`.trim();
-            throw new Error(
-              `读取控件树失败${output ? `：${truncate(output, 200)}` : ''}。可以改用 screenshot 查看界面。`,
-            );
+            const detail = output
+              ? t(locale, 'tool.dumpFailedDetail', { output: truncate(output, 200) })
+              : '';
+            throw new Error(t(locale, 'tool.dumpFailed', { detail }));
           }
           const nodes = parseUiDump(xml);
           uiNodesBySerial.set(ctx.serial, nodes);
           return {
             content: [{ type: 'text', text: formatUiNodes(nodes) }],
-            details: { ok: true, summary: `控件树 ${nodes.length} 个节点` },
+            details: { ok: true, summary: t(locale, 'tool.treeSummary', { count: nodes.length }) },
           };
         }),
     }),
@@ -226,20 +237,26 @@ export function createPhoneTools(deps: PhoneToolDeps) {
       parameters: Type.Object({}),
       execute: (toolCallId) =>
         run(toolCallId, 'screenshot', {}, async (ctx) => {
+          const locale = ctx.locale ?? 'zh';
           const bytes = await ctx.adb.execOut(ctx.serial, 'screencap -p');
           if (bytes.length === 0) {
-            throw new Error('截屏返回空数据。');
+            throw new Error(t(locale, 'tool.screenshotEmpty'));
           }
           if (bytes.length > MAX_SCREENSHOT_BYTES) {
-            throw new Error(`截屏图片过大（${bytes.length} 字节）。`);
+            throw new Error(t(locale, 'tool.screenshotTooLarge', { bytes: bytes.length }));
           }
           const data = bytes.toString('base64');
           return {
             content: [
-              { type: 'text', text: '已截取当前屏幕，页面画面见附图。' },
+              { type: 'text', text: t(locale, 'tool.screenshotTaken') },
               { type: 'image', data, mimeType: 'image/png' },
             ],
-            details: { ok: true, summary: `截屏 ${Math.round(bytes.length / 1024)} KB` },
+            details: {
+              ok: true,
+              summary: t(locale, 'tool.screenshotSummarySize', {
+                kb: Math.round(bytes.length / 1024),
+              }),
+            },
           };
         }),
     }),
@@ -256,7 +273,8 @@ export function createPhoneTools(deps: PhoneToolDeps) {
       }),
       execute: (toolCallId, params) =>
         run(toolCallId, 'tap', params as Record<string, unknown>, async (ctx) => {
-          const point = resolveTapPoint(ctx.serial, params, uiNodesBySerial);
+          const locale = ctx.locale ?? 'zh';
+          const point = resolveTapPoint(ctx.serial, params, uiNodesBySerial, locale);
           const duration = Number.isFinite(params.durationMs)
             ? Math.max(0, params.durationMs ?? 0)
             : 0;
@@ -269,12 +287,17 @@ export function createPhoneTools(deps: PhoneToolDeps) {
             content: [
               {
                 type: 'text',
-                text: `${duration > 0 ? '已长按' : '已点击'} (${point.x}, ${point.y})`,
+                text: t(locale, duration > 0 ? 'tool.longPressed' : 'tool.tapped', {
+                  x: point.x,
+                  y: point.y,
+                }),
               },
             ],
             details: {
               ok: true,
-              summary: `${duration > 0 ? '长按' : '点击'} (${point.x}, ${point.y})`,
+              summary: t(locale, duration > 0 ? 'step.longPress' : 'step.tap', {
+                target: `(${point.x}, ${point.y})`,
+              }),
             },
           };
         }),
@@ -292,6 +315,7 @@ export function createPhoneTools(deps: PhoneToolDeps) {
       }),
       execute: (toolCallId, params) =>
         run(toolCallId, 'swipe', params as Record<string, unknown>, async (ctx) => {
+          const locale = ctx.locale ?? 'zh';
           const duration = Math.max(1, Math.round(params.durationMs ?? 300));
           await ctx.adb.shell(
             ctx.serial,
@@ -301,10 +325,15 @@ export function createPhoneTools(deps: PhoneToolDeps) {
             content: [
               {
                 type: 'text',
-                text: `已滑动 (${round(params.fromX)}, ${round(params.fromY)}) → (${round(params.toX)}, ${round(params.toY)})`,
+                text: t(locale, 'tool.swiped', {
+                  fromX: round(params.fromX),
+                  fromY: round(params.fromY),
+                  toX: round(params.toX),
+                  toY: round(params.toY),
+                }),
               },
             ],
-            details: { ok: true, summary: '滑动完成' },
+            details: { ok: true, summary: t(locale, 'tool.swipeDone') },
           };
         }),
     }),
@@ -317,21 +346,22 @@ export function createPhoneTools(deps: PhoneToolDeps) {
       }),
       execute: (toolCallId, params) =>
         run(toolCallId, 'type', params as Record<string, unknown>, async (ctx) => {
+          const locale = ctx.locale ?? 'zh';
           const text = params.text;
-          if (text.length === 0) throw new Error('text 不能为空。');
+          if (text.length === 0) throw new Error(t(locale, 'tool.textEmpty'));
           if (text.length > MAX_TEXT_INPUT_LENGTH) {
-            throw new Error(`text 太长（最多 ${MAX_TEXT_INPUT_LENGTH} 个字符）。`);
+            throw new Error(t(locale, 'tool.textTooLong', { max: MAX_TEXT_INPUT_LENGTH }));
           }
           if (/[^\x20-\x7E]/.test(text)) {
-            throw new Error(
-              'adb input text 只支持 ASCII 文本。中文等字符需要输入法（如 ADBKeyboard），请提示用户手动输入。',
-            );
+            throw new Error(t(locale, 'tool.textAsciiOnly'));
           }
           const escaped = text.replace(/ /g, '%s');
           await ctx.adb.shell(ctx.serial, `input text ${escapeShellArg(escaped)}`);
           return {
-            content: [{ type: 'text', text: `已输入文本：${truncate(text, 60)}` }],
-            details: { ok: true, summary: `输入文本「${truncate(text, 24)}」` },
+            content: [
+              { type: 'text', text: t(locale, 'tool.typed', { text: truncate(text, 60) }) },
+            ],
+            details: { ok: true, summary: t(locale, 'tool.type', { text: truncate(text, 24) }) },
           };
         }),
     }),
@@ -345,15 +375,21 @@ export function createPhoneTools(deps: PhoneToolDeps) {
       }),
       execute: (toolCallId, params) =>
         run(toolCallId, 'key', params as Record<string, unknown>, async (ctx) => {
+          const locale = ctx.locale ?? 'zh';
           const raw = params.key.trim();
           const keyCode = resolveKeyCode(raw);
           if (!keyCode) {
-            throw new Error(`不支持的按键：${raw}。可用：${Object.keys(KEY_CODES).join(', ')}`);
+            throw new Error(
+              t(locale, 'tool.keyUnsupported', {
+                key: raw,
+                available: Object.keys(KEY_CODES).join(', '),
+              }),
+            );
           }
           await ctx.adb.shell(ctx.serial, `input keyevent ${keyCode}`);
           return {
-            content: [{ type: 'text', text: `已发送按键 ${keyCode}` }],
-            details: { ok: true, summary: `按键 ${raw}` },
+            content: [{ type: 'text', text: t(locale, 'tool.keySent', { keyCode }) }],
+            details: { ok: true, summary: t(locale, 'tool.key', { key: raw }) },
           };
         }),
     }),
@@ -377,15 +413,20 @@ export function createPhoneTools(deps: PhoneToolDeps) {
       }),
       execute: (toolCallId, params) =>
         run(toolCallId, 'app', params as Record<string, unknown>, async (ctx, shell) => {
+          const locale = ctx.locale ?? 'zh';
           if (params.action === 'launch') {
-            const packageName = await launchAndroidApp(shell, {
-              packageName: params.packageName,
-              appName: params.appName,
-              activityName: params.activityName,
-            });
+            const packageName = await launchAndroidApp(
+              shell,
+              {
+                packageName: params.packageName,
+                appName: params.appName,
+                activityName: params.activityName,
+              },
+              locale,
+            );
             return {
-              content: [{ type: 'text', text: `已启动 ${packageName}` }],
-              details: { ok: true, summary: `启动 ${packageName}` },
+              content: [{ type: 'text', text: t(locale, 'tool.appStarted', { packageName }) }],
+              details: { ok: true, summary: t(locale, 'step.app', { target: packageName }) },
             };
           }
           if (params.action === 'current') {
@@ -394,10 +435,17 @@ export function createPhoneTools(deps: PhoneToolDeps) {
               content: [
                 {
                   type: 'text',
-                  text: foreground ? `前台应用：${foreground}` : '未能获取前台应用。',
+                  text: foreground
+                    ? t(locale, 'tool.foreground', { foreground })
+                    : t(locale, 'tool.foregroundUnknown'),
                 },
               ],
-              details: { ok: true, summary: foreground ? `前台 ${foreground}` : '前台未知' },
+              details: {
+                ok: true,
+                summary: foreground
+                  ? t(locale, 'tool.foregroundSummary', { foreground })
+                  : t(locale, 'tool.foregroundSummaryUnknown'),
+              },
             };
           }
           const packages = await listInstalledPackages(shell, {
@@ -406,13 +454,16 @@ export function createPhoneTools(deps: PhoneToolDeps) {
           });
           if (packages.length === 0) {
             return {
-              content: [{ type: 'text', text: '没有列出任何应用。' }],
-              details: { ok: true, summary: '列出 0 个应用' },
+              content: [{ type: 'text', text: t(locale, 'tool.noApps') }],
+              details: { ok: true, summary: t(locale, 'tool.listedZero') },
             };
           }
           return {
             content: [{ type: 'text', text: truncate(packages.join('\n'), MAX_APPS_OUTPUT) }],
-            details: { ok: true, summary: `列出 ${packages.length} 个应用` },
+            details: {
+              ok: true,
+              summary: t(locale, 'tool.listedCount', { count: packages.length }),
+            },
           };
         }),
     }),
@@ -426,16 +477,20 @@ export function createPhoneTools(deps: PhoneToolDeps) {
       }),
       execute: (toolCallId, params) =>
         run(toolCallId, 'adbShell', params as Record<string, unknown>, async (ctx) => {
+          const locale = ctx.locale ?? 'zh';
           const command = params.command.trim();
-          if (!command) throw new Error('command 不能为空。');
+          if (!command) throw new Error(t(locale, 'tool.shellEmptyCommand'));
           const result = await ctx.adb.shell(ctx.serial, command);
           const output = [result.stdout.trim(), result.stderr.trim()].filter(Boolean).join('\n');
           const text = output
             ? `exit=${result.exitCode}\n${truncate(output, MAX_SHELL_OUTPUT)}`
-            : `exit=${result.exitCode}（无输出）`;
+            : `exit=${result.exitCode}${t(locale, 'tool.shellEmpty')}`;
           return {
             content: [{ type: 'text', text }],
-            details: { ok: true, summary: `adb shell：${truncate(command, 60)}` },
+            details: {
+              ok: true,
+              summary: t(locale, 'tool.shellSummary', { command: truncate(command, 60) }),
+            },
           };
         }),
     }),
@@ -446,24 +501,23 @@ function resolveTapPoint(
   serial: string,
   params: { node?: number; x?: number; y?: number },
   uiNodesBySerial: Map<string, UiNode[]>,
+  locale: ServerLocale = 'zh',
 ): { x: number; y: number } {
   if (typeof params.node === 'number') {
     const nodes = uiNodesBySerial.get(serial);
     if (!nodes || nodes.length === 0) {
-      throw new Error('还没有控件树缓存，请先调用 ui 获取当前界面。');
+      throw new Error(t(locale, 'tool.tapNoNodes'));
     }
     const node = nodes[Math.round(params.node)];
     if (!node) {
-      throw new Error(
-        `节点序号 ${params.node} 超出范围（共 ${nodes.length} 个节点），请重新调用 ui。`,
-      );
+      throw new Error(t(locale, 'tool.tapNodeRange', { node: params.node, count: nodes.length }));
     }
     return nodeCenter(node);
   }
   if (typeof params.x === 'number' && typeof params.y === 'number') {
     return { x: round(params.x), y: round(params.y) };
   }
-  throw new Error('tap 需要传 node，或同时传 x 和 y。');
+  throw new Error(t(locale, 'tool.tapNeedsTarget'));
 }
 
 function round(value: number) {

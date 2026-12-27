@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createAdbClient, type AdbDevice } from '../device/adb';
 import { listAvailableModels } from '../agent/pi-runtime';
+import { t, type ServerLocale } from '../i18n';
 import { checkForUpdate, isNewerVersion, type GitRunner } from './update-check';
 
 const MIN_NODE_MAJOR = 20;
@@ -30,6 +31,8 @@ export interface DoctorOptions {
   listModels?: () => Array<{ provider: string }>;
   listAdbDevices?: () => Promise<AdbDevice[]>;
   nodeVersion?: string;
+  /** Language for check details and hints (default zh). */
+  locale?: ServerLocale;
 }
 
 export interface DoctorReport {
@@ -38,19 +41,20 @@ export interface DoctorReport {
 }
 
 export async function runDoctor(options: DoctorOptions): Promise<DoctorReport> {
+  const locale = options.locale ?? 'zh';
   const checks: DoctorCheck[] = [
-    checkNode(options.nodeVersion ?? process.versions.node),
-    checkDist(options.distDir),
-    checkPiModels(options.listModels ?? listAvailableModels),
-    await checkAdb(options.listAdbDevices ?? (() => createAdbClient().listDevices())),
-    await checkPort(options.host, options.port),
-    await checkUpdate(options),
+    checkNode(options.nodeVersion ?? process.versions.node, locale),
+    checkDist(options.distDir, locale),
+    checkPiModels(options.listModels ?? listAvailableModels, locale),
+    await checkAdb(options.listAdbDevices ?? (() => createAdbClient().listDevices()), locale),
+    await checkPort(options.host, options.port, locale),
+    await checkUpdate(options, locale),
   ];
 
   return { ok: checks.every((check) => check.status !== 'fail'), checks };
 }
 
-function checkNode(version: string): DoctorCheck {
+function checkNode(version: string, locale: ServerLocale): DoctorCheck {
   const major = Number.parseInt(version.split('.')[0] ?? '', 10);
   if (Number.isFinite(major) && major >= MIN_NODE_MAJOR) {
     return { name: 'Node.js', status: 'ok', detail: `v${version}` };
@@ -59,12 +63,12 @@ function checkNode(version: string): DoctorCheck {
   return {
     name: 'Node.js',
     status: 'fail',
-    detail: `v${version}（需要 >= ${MIN_NODE_MAJOR}）`,
-    hint: '升级 Node.js 后重试',
+    detail: t(locale, 'doctor.node.version', { version, major: MIN_NODE_MAJOR }),
+    hint: t(locale, 'doctor.node.hint'),
   };
 }
 
-function checkDist(distDir: string): DoctorCheck {
+function checkDist(distDir: string, locale: ServerLocale): DoctorCheck {
   const entry = path.join(distDir, 'index.html');
   if (existsSync(entry)) {
     return { name: 'Web build', status: 'ok', detail: distDir };
@@ -73,20 +77,23 @@ function checkDist(distDir: string): DoctorCheck {
   return {
     name: 'Web build',
     status: 'fail',
-    detail: `${entry} 不存在`,
-    hint: '运行 vp build 构建前端，或用 --dist 指定已构建的目录',
+    detail: t(locale, 'doctor.web.missing', { entry }),
+    hint: t(locale, 'doctor.web.hint'),
   };
 }
 
-function checkPiModels(listModels: () => Array<{ provider: string }>): DoctorCheck {
+function checkPiModels(
+  listModels: () => Array<{ provider: string }>,
+  locale: ServerLocale,
+): DoctorCheck {
   try {
     const models = listModels();
     if (models.length === 0) {
       return {
         name: 'Pi agent',
         status: 'warn',
-        detail: '没有可用模型',
-        hint: '在终端运行 pi 配置凭据，或设置 OPENMOB_AI_API_KEY / OPENMOB_DEEPSEEK_API_KEY',
+        detail: t(locale, 'doctor.models.none'),
+        hint: t(locale, 'doctor.models.hint'),
       };
     }
 
@@ -94,19 +101,27 @@ function checkPiModels(listModels: () => Array<{ provider: string }>): DoctorChe
     return {
       name: 'Pi agent',
       status: 'ok',
-      detail: `${models.length} 个可用模型（${providers.join(', ')}）`,
+      detail: t(locale, 'doctor.models.ok', {
+        count: models.length,
+        providers: providers.join(', '),
+      }),
     };
   } catch (error) {
     return {
       name: 'Pi agent',
       status: 'fail',
-      detail: `Pi SDK 初始化失败：${error instanceof Error ? error.message : String(error)}`,
-      hint: '检查 vite-plus 依赖是否安装完整：vp install',
+      detail: t(locale, 'doctor.models.error', {
+        error: error instanceof Error ? error.message : String(error),
+      }),
+      hint: t(locale, 'doctor.models.errorHint'),
     };
   }
 }
 
-export async function checkAdb(listDevices: () => Promise<AdbDevice[]>): Promise<DoctorCheck> {
+export async function checkAdb(
+  listDevices: () => Promise<AdbDevice[]>,
+  locale: ServerLocale = 'zh',
+): Promise<DoctorCheck> {
   try {
     const devices = await listDevices();
     const ready = devices.filter((device) => device.state === 'device');
@@ -115,34 +130,40 @@ export async function checkAdb(listDevices: () => Promise<AdbDevice[]>): Promise
       return {
         name: 'ADB',
         status: 'ok',
-        detail: `${ready.length} 台已授权设备（${ready.map((device) => device.serial).join(', ')}）`,
+        detail: t(locale, 'doctor.adb.ready', {
+          count: ready.length,
+          devices: ready.map((device) => device.serial).join(', '),
+        }),
       };
     }
     if (unauthorized.length > 0) {
       return {
         name: 'ADB',
         status: 'warn',
-        detail: `${unauthorized.length} 台设备等待 USB 调试授权（${unauthorized.map((device) => device.serial).join(', ')}）`,
-        hint: '在手机上确认“允许 USB 调试”弹窗后重试',
+        detail: t(locale, 'doctor.adb.unauthorized', {
+          count: unauthorized.length,
+          devices: unauthorized.map((device) => device.serial).join(', '),
+        }),
+        hint: t(locale, 'doctor.adb.unauthorizedHint'),
       };
     }
     return {
       name: 'ADB',
       status: 'warn',
-      detail: 'adb 可用，但没有连接 Android 设备',
-      hint: '用 USB 连接手机并开启 USB 调试，或启动一台 Android 模拟器',
+      detail: t(locale, 'doctor.adb.none'),
+      hint: t(locale, 'doctor.adb.noneHint'),
     };
   } catch (error) {
     return {
       name: 'ADB',
       status: 'fail',
       detail: error instanceof Error ? error.message : String(error),
-      hint: '安装 Android platform-tools 并把 adb 加入 PATH（可用 ADB_PATH 指定路径）',
+      hint: t(locale, 'doctor.adb.missingHint'),
     };
   }
 }
 
-function checkPort(host: string, port: number): Promise<DoctorCheck> {
+function checkPort(host: string, port: number, locale: ServerLocale): Promise<DoctorCheck> {
   return new Promise((resolve) => {
     const server = http.createServer();
 
@@ -151,8 +172,8 @@ function checkPort(host: string, port: number): Promise<DoctorCheck> {
         resolve({
           name: 'Port',
           status: 'warn',
-          detail: `${host}:${port} 已被占用`,
-          hint: `换一个端口：openmob --port ${port + 1}`,
+          detail: t(locale, 'doctor.port.busy', { host, port }),
+          hint: t(locale, 'doctor.port.busyHint', { next: port + 1 }),
         });
         return;
       }
@@ -160,19 +181,23 @@ function checkPort(host: string, port: number): Promise<DoctorCheck> {
       resolve({
         name: 'Port',
         status: 'fail',
-        detail: `${host}:${port} 不可用：${error.message}`,
+        detail: t(locale, 'doctor.port.error', { host, port, message: error.message }),
       });
     });
 
     server.listen(port, host, () => {
       server.close(() => {
-        resolve({ name: 'Port', status: 'ok', detail: `${host}:${port} 可用` });
+        resolve({
+          name: 'Port',
+          status: 'ok',
+          detail: t(locale, 'doctor.port.ok', { host, port }),
+        });
       });
     });
   });
 }
 
-async function checkUpdate(options: DoctorOptions): Promise<DoctorCheck> {
+async function checkUpdate(options: DoctorOptions, locale: ServerLocale): Promise<DoctorCheck> {
   if (!options.packageName && !options.rootDir) {
     return { name: 'Update', status: 'ok', detail: `v${options.currentVersion}` };
   }
@@ -190,8 +215,8 @@ async function checkUpdate(options: DoctorOptions): Promise<DoctorCheck> {
     return {
       name: 'Update',
       status: 'warn',
-      detail: '无法检查更新',
-      hint: '设置 OPENMOB_REGISTRY 指定 npm registry，或在 git 仓库里运行',
+      detail: t(locale, 'doctor.update.unavailable'),
+      hint: t(locale, 'doctor.update.unavailableHint'),
     };
   }
 
@@ -199,26 +224,33 @@ async function checkUpdate(options: DoctorOptions): Promise<DoctorCheck> {
     return {
       name: 'Update',
       status: 'warn',
-      detail: '无法读取上游分支',
-      hint: '检查 git remote 与网络后重试',
+      detail: t(locale, 'doctor.update.noUpstream'),
+      hint: t(locale, 'doctor.update.noUpstreamHint'),
     };
   }
 
   if (result.updateAvailable) {
     const detail =
       result.latest && isNewerVersion(result.latest, options.currentVersion)
-        ? `有新版本 v${result.latest}（当前 v${options.currentVersion}）`
-        : `落后上游 ${result.behind ?? 0} 个提交`;
+        ? t(locale, 'doctor.update.available', {
+            latest: result.latest,
+            current: options.currentVersion,
+          })
+        : t(locale, 'doctor.update.behind', { behind: result.behind ?? 0 });
 
     return {
       name: 'Update',
       status: 'warn',
       detail,
-      hint: '运行 openmob update 升级',
+      hint: t(locale, 'doctor.update.prompt'),
     };
   }
 
-  return { name: 'Update', status: 'ok', detail: `已是最新（v${options.currentVersion}）` };
+  return {
+    name: 'Update',
+    status: 'ok',
+    detail: t(locale, 'doctor.update.ok', { current: options.currentVersion }),
+  };
 }
 
 export function formatDoctorReport(report: DoctorReport) {

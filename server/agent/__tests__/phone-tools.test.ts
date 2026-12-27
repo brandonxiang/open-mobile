@@ -276,6 +276,36 @@ describe('phone tools', () => {
     expect(shellArgs).toHaveBeenCalledWith('serial-1', ['pm', 'list', 'packages', '-3']);
   });
 
+  it('describes tool calls and rejections in the requested language', async () => {
+    expect(describeToolCall('ui', {}, 'zh')).toBe('读取控件树');
+    expect(describeToolCall('ui', {}, 'en')).toBe('Read control tree');
+    expect(describeToolCall('tap', { node: 14 }, 'en')).toBe('Tap node #14');
+    expect(describeToolCall('tap', { x: 10, y: 20, durationMs: 800 }, 'en')).toBe(
+      'Long-press (10, 20)',
+    );
+    expect(describeToolCall('swipe', { fromX: 1, fromY: 2, toX: 3, toY: 4 }, 'en')).toBe(
+      'Swipe (1, 2) → (3, 4)',
+    );
+    expect(describeToolCall('type', { text: 'hello' }, 'en')).toBe('Type “hello”');
+    expect(describeToolCall('key', { key: 'back' }, 'en')).toBe('Key back');
+    expect(describeToolCall('app', { action: 'launch', packageName: 'com.demo' }, 'en')).toBe(
+      'Launch app com.demo',
+    );
+    expect(describeToolCall('adbShell', { command: 'ls' }, 'en')).toBe('Run adb shell: ls');
+
+    const { adb } = createFakeAdb();
+    const context: PhoneToolContext = {
+      adb,
+      serial: 'serial-1',
+      locale: 'en',
+      requestApproval: async () => false,
+    };
+    const tools = createPhoneTools({ getContext: () => context });
+    await expect(
+      findTool(tools, 'tap').execute('call-1', { x: 1, y: 2 }, undefined, undefined, dummyContext),
+    ).rejects.toThrow(/The user rejected this action \(Tap \(1, 2\)\)/);
+  });
+
   it('notifies onToolExecuted after a successful run, carrying the cached control tree', async () => {
     const xml = `<hierarchy><node text="签到" resource-id="com.demo:id/checkin" class="android.widget.Button" clickable="true" bounds="[100,500][980,700]" /></hierarchy>`;
     const { adb } = createFakeAdb({

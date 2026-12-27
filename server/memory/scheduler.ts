@@ -6,19 +6,22 @@ import type { Memory } from './memory-model';
 import { listMemories, readMemory, writeMemory } from './memory-store';
 import { replayMemory } from './replay-engine';
 import { appendReplayRun, type ReplayRunResult } from './replay-history';
+import { t, type ServerLocale } from '../i18n';
 import { computeNextRunAt } from './schedule';
 
 const DEFAULT_INTERVAL_MS = 30_000;
 
 type ReplayFn = (
   memory: Memory,
-  deps: { adb: AdbClient; serial: string; now?: () => number },
+  deps: { adb: AdbClient; serial: string; now?: () => number; locale?: ServerLocale },
 ) => Promise<ReplayRunResult>;
 
 export interface SchedulerDeps {
   adb?: AdbClient;
   now?: () => number;
   intervalMs?: number;
+  /** Language for scheduled run failures stored in history (default zh). */
+  locale?: ServerLocale;
   /** Injectable replay implementation for tests. */
   replay?: ReplayFn;
 }
@@ -31,12 +34,11 @@ export interface ScheduledRunSummary {
   error?: string;
 }
 
-const NO_DEVICE_ERROR = '设备未连接';
-
 export function createScheduler(deps: SchedulerDeps = {}) {
   const adb = deps.adb ?? createAdbClient();
   const now = deps.now ?? (() => Date.now());
   const intervalMs = deps.intervalMs ?? DEFAULT_INTERVAL_MS;
+  const locale = deps.locale ?? 'zh';
   const replay: ReplayFn = deps.replay ?? replayMemory;
   const inFlight = new Set<string>();
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -65,7 +67,7 @@ export function createScheduler(deps: SchedulerDeps = {}) {
           startedAt: timestamp,
           finishedAt: timestamp,
           steps: [],
-          error: NO_DEVICE_ERROR,
+          error: t(locale, 'schedule.deviceOffline'),
         };
         appendReplayRun(result);
       } else {
@@ -75,7 +77,7 @@ export function createScheduler(deps: SchedulerDeps = {}) {
         const lock = acquireDeviceLock(serial, { holderId, kind: 'scheduled', memoryId });
         if (!lock.ok) return undefined;
         try {
-          result = await replay(memory, { adb, serial, now });
+          result = await replay(memory, { adb, serial, now, locale });
         } finally {
           releaseDeviceLock(serial, holderId);
         }
@@ -134,5 +136,3 @@ export function createScheduler(deps: SchedulerDeps = {}) {
 
   return { tick, runMemory, start, stop, isRunning: () => timer !== undefined };
 }
-
-export { NO_DEVICE_ERROR };

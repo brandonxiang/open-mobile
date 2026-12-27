@@ -26,6 +26,7 @@ import {
   type ToolRisk,
 } from './phone-tools';
 import { getPiRuntime, resolvePiModel, resolveProjectRoot } from './pi-runtime';
+import { localizeErrorMessage, normalizeServerLocale, t, type ServerLocale } from '../i18n';
 
 export type ApprovalMode = 'always-ask' | 'auto-safe' | 'full-approve';
 
@@ -45,6 +46,8 @@ export interface AgentRunRequest {
   conversationId: string;
   userMessage: string;
   deviceSerial?: string;
+  /** UI language for errors, approval summaries and tool steps (default zh). */
+  locale?: string;
   config: {
     model: string;
     approval?: ApprovalMode;
@@ -102,6 +105,7 @@ class AgentRun {
   private closed = false;
   serial?: string;
   approvalMode: ApprovalMode = 'auto-safe';
+  locale: ServerLocale = 'zh';
 
   constructor(
     private readonly write: (event: AgentRunEvent) => void,
@@ -235,16 +239,17 @@ export function deliverApproval(conversationId: string, requestId: string, appro
 function toolContextFor(conversationId: string): PhoneToolContext {
   const run = sessions.get(conversationId)?.activeRun;
   if (!run) {
-    throw new Error('当前没有进行中的任务。');
+    throw new Error(t('zh', 'agent.noActiveTask'));
   }
   if (!run.serial) {
-    throw new Error('没有连接 Android 设备，请让用户先在右侧点击 Connect Android 连接手机。');
+    throw new Error(t(run.locale, 'agent.noDevice'));
   }
   const serial = run.serial;
   const approvalMode = run.approvalMode;
   return {
     adb: getAdbClient(),
     serial,
+    locale: run.locale,
     async requestApproval(request) {
       if (!needsApproval(approvalMode, request.risk)) {
         return true;
@@ -258,12 +263,13 @@ function toolContextFor(conversationId: string): PhoneToolContext {
 }
 
 async function getOrCreateSession(conversationId: string, request: AgentRunRequest) {
+  const locale = normalizeServerLocale(request.locale);
   const model = resolvePiModel(request.config.model);
   if (!model) {
     throw new Error(
       request.config.model
-        ? `未找到模型：${request.config.model}`
-        : '没有配置模型，请在设置里填写模型名称。',
+        ? t(locale, 'agent.modelNotFound', { model: request.config.model })
+        : t(locale, 'agent.modelMissing'),
     );
   }
 
@@ -358,7 +364,10 @@ async function getOrCreateSession(conversationId: string, request: AgentRunReque
         type: 'tool-end',
         toolCallId: event.toolCallId,
         ok: details?.ok ?? !event.isError,
-        summary: details?.summary ?? contentText ?? (event.isError ? '执行失败' : '完成'),
+        summary:
+          details?.summary ??
+          contentText ??
+          t(run.locale, event.isError ? 'agent.toolFailed' : 'agent.toolDone'),
         error: event.isError ? contentText : undefined,
       });
     }
@@ -387,6 +396,7 @@ export async function startAgentRun(
   onClose: () => void,
 ) {
   const run = new AgentRun(write, onClose);
+  run.locale = normalizeServerLocale(request.locale);
   write({ type: 'run-start', runId: run.id });
 
   let lockedDevice: { serial: string; holderId: string } | undefined;
@@ -404,7 +414,7 @@ export async function startAgentRun(
       const holderId = `agent-run:${run.id}`;
       const lock = acquireDeviceLock(run.serial, { holderId, kind: 'agent-run' });
       if (!lock.ok) {
-        run.close(formatDeviceBusyError(run.serial, lock.current));
+        run.close(formatDeviceBusyError(run.serial, lock.current, run.locale));
         return;
       }
       lockedDevice = { serial: run.serial, holderId };
@@ -425,7 +435,7 @@ export async function startAgentRun(
     const prompt = `${formatDeviceContext(deviceContext)}\n\n用户请求：${request.userMessage}`;
     await entry.session.prompt(prompt);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = localizeErrorMessage(error, run.locale);
     await finishAgentRecordingForRun(request.conversationId, run.id);
     releaseDevice();
     run.close(message);

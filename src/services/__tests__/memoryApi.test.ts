@@ -39,12 +39,16 @@ afterEach(() => {
 
 describe('memoryApi', () => {
   it('lists memories from the memories endpoint', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ ok: true, memories: [{ id: 'm1' }] }));
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      jsonResponse({ ok: true, memories: [{ id: 'm1' }] }),
+    );
     vi.stubGlobal('fetch', fetchMock);
 
     const memories = await listMemories();
     expect(memories).toEqual([{ id: 'm1' }]);
-    expect(fetchMock).toHaveBeenCalledWith('/api/memories', undefined);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/memories');
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get('x-openmob-locale')).toBe('zh');
   });
 
   it('posts a create request with JSON body', async () => {

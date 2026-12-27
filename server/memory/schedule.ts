@@ -1,3 +1,5 @@
+import { LocaleError, t, type ServerLocale } from '../i18n';
+
 export type ScheduleRule =
   | { kind: 'interval'; everyMinutes: number }
   | { kind: 'daily'; at: string }
@@ -12,14 +14,14 @@ const AT_PATTERN = /^(\d{1,2}):(\d{2})$/;
 
 function parseAt(value: unknown): { hours: number; minutes: number } {
   if (typeof value !== 'string') {
-    throw new Error('计划时间格式应为 HH:mm');
+    throw new LocaleError('schedule.invalidFormat');
   }
   const match = AT_PATTERN.exec(value.trim());
-  if (!match) throw new Error('计划时间格式应为 HH:mm');
+  if (!match) throw new LocaleError('schedule.invalidFormat');
   const hours = Number.parseInt(match[1]!, 10);
   const minutes = Number.parseInt(match[2]!, 10);
   if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
-    throw new Error('计划时间超出范围（HH 0-23，mm 0-59）');
+    throw new LocaleError('schedule.outOfRange');
   }
   return { hours, minutes };
 }
@@ -27,13 +29,13 @@ function parseAt(value: unknown): { hours: number; minutes: number } {
 /** Validates a schedule payload from API input and returns a normalized copy. */
 export function normalizeSchedule(input: unknown): MemorySchedule {
   if (!input || typeof input !== 'object') {
-    throw new Error('计划配置格式不正确');
+    throw new LocaleError('schedule.invalidConfig');
   }
   const record = input as { enabled?: unknown; rule?: unknown };
   const enabled = record.enabled === true;
   const ruleInput = record.rule;
   if (!ruleInput || typeof ruleInput !== 'object') {
-    throw new Error('缺少计划规则 rule');
+    throw new LocaleError('schedule.missingRule');
   }
   const ruleRecord = ruleInput as {
     kind?: unknown;
@@ -44,7 +46,7 @@ export function normalizeSchedule(input: unknown): MemorySchedule {
   if (ruleRecord.kind === 'interval') {
     const everyMinutes = ruleRecord.everyMinutes;
     if (typeof everyMinutes !== 'number' || !Number.isFinite(everyMinutes) || everyMinutes < 1) {
-      throw new Error('间隔计划的 everyMinutes 必须是大于等于 1 的数字');
+      throw new LocaleError('schedule.invalidInterval');
     }
     return { enabled, rule: { kind: 'interval', everyMinutes: Math.round(everyMinutes) } };
   }
@@ -62,22 +64,25 @@ export function normalizeSchedule(input: unknown): MemorySchedule {
       days.length === 0 ||
       !days.every((day) => Number.isInteger(day) && day >= 0 && day <= 6)
     ) {
-      throw new Error('每周计划的 days 必须是 0-6 之间的非空数组');
+      throw new LocaleError('schedule.invalidDays');
     }
     const normalizedDays = [...new Set(days as number[])].sort((left, right) => left - right);
     return { enabled, rule: { kind: 'weekly', days: normalizedDays, at: (at as string).trim() } };
   }
-  throw new Error('不支持的计划类型（支持 interval / daily / weekly）');
+  throw new LocaleError('schedule.unsupportedKind');
 }
 
 /** Human-readable summary of a schedule rule. */
-export function formatSchedule(schedule: MemorySchedule): string {
+export function formatSchedule(schedule: MemorySchedule, locale: ServerLocale = 'zh'): string {
   const rule = schedule.rule;
-  if (rule.kind === 'interval') return `每 ${rule.everyMinutes} 分钟`;
-  if (rule.kind === 'daily') return `每天 ${rule.at}`;
-  const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
-  const days = rule.days.map((day) => weekdays[day] ?? '?').join('、');
-  return `每周${days} ${rule.at}`;
+  if (rule.kind === 'interval') {
+    return t(locale, 'schedule.interval', { minutes: rule.everyMinutes });
+  }
+  if (rule.kind === 'daily') return t(locale, 'schedule.daily', { at: rule.at });
+  const days = rule.days
+    .map((day) => t(locale, `weekday.short.${day}` as Parameters<typeof t>[1]))
+    .join(t(locale, 'schedule.daySeparator'));
+  return t(locale, 'schedule.weekly', { days, at: rule.at });
 }
 
 /** Next run timestamp for a schedule, or undefined when the schedule is disabled. */

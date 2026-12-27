@@ -539,6 +539,45 @@ describe('memory routes', () => {
     expect(busyAsync.status).toBe(409);
   });
 
+  it('returns localized errors when the request asks for English', async () => {
+    const adb = {
+      listDevices: vi.fn(async () => []),
+    } as unknown as AdbClient;
+    const baseUrl = await startServer({ adb });
+    const headers = { 'content-type': 'application/json', 'x-openmob-locale': 'en' };
+
+    const bad = await fetch(`${baseUrl}/api/memories`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ source: 'manual' }),
+    });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { error: string }).error).toBe('Missing name parameter');
+
+    const created = (await (
+      await fetch(`${baseUrl}/api/memories`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name: 'check-in', source: 'manual' }),
+      })
+    ).json()) as { memory: Memory };
+
+    const run = await fetch(`${baseUrl}/api/memories/${created.memory.id}/run`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({}),
+    });
+    expect(run.status).toBe(409);
+    expect(((await run.json()) as { error: string }).error).toBe('No connected Android device');
+
+    const missing = await fetch(`${baseUrl}/api/memories/missing`, { headers });
+    expect(missing.status).toBe(404);
+    expect(((await missing.json()) as { error: string }).error).toBe('Memory not found');
+
+    const noLocale = await fetch(`${baseUrl}/api/memories/missing`);
+    expect(((await noLocale.json()) as { error: string }).error).toBe('记忆不存在');
+  });
+
   it('validates request bodies', async () => {
     const baseUrl = await startServer();
     const noSource = await fetch(`${baseUrl}/api/memories`, {

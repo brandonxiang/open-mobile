@@ -1,3 +1,4 @@
+import { LocaleError } from '../i18n';
 import type { AdbClient } from './adb';
 
 export interface DeviceContext {
@@ -22,7 +23,7 @@ export async function resolveDeviceSerial(
   const ready = devices.filter((device) => device.state === 'device');
   if (preferredSerial) {
     if (!ready.some((device) => device.serial === preferredSerial)) {
-      throw new Error(`设备 ${preferredSerial} 当前未连接或未授权。`);
+      throw new LocaleError('device.resolve.missing', { serial: preferredSerial });
     }
     return preferredSerial;
   }

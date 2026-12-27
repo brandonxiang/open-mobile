@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { LocaleError, localizeErrorMessage, t, type ServerLocale } from '../i18n';
 import { escapeShellArg, type AdbClient } from '../device/adb';
 import { launchAndroidApp, type ShellRunner } from '../device/app-launcher';
 import { readForegroundApp } from '../device/device-context';
@@ -37,6 +38,8 @@ export interface ReplayOptions {
   onProgress?: (progress: ReplayProgress) => void;
   /** Overrides the generated run id (used by the live run manager). */
   runId?: string;
+  /** Language for user-facing errors and progress recorded in this run (default zh). */
+  locale?: ServerLocale;
 }
 
 export interface ReplayProgress {
@@ -118,10 +121,6 @@ export async function waitForStableUi(
   return last;
 }
 
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function scalePoint(point: MemoryPoint, from: ScreenSize | undefined, to: ScreenSize) {
   if (!from || from.width <= 0 || from.height <= 0) {
     return { x: Math.round(point.x), y: Math.round(point.y) };
@@ -146,24 +145,30 @@ function resolveTapPoint(
   return undefined;
 }
 
-async function typeText(adb: AdbClient, serial: string, text: string) {
-  if (text.length === 0) throw new Error('text 不能为空。');
+async function typeText(adb: AdbClient, serial: string, text: string, locale: ServerLocale) {
+  if (text.length === 0) throw new Error(t(locale, 'replay.textEmpty'));
   if (text.length > MAX_TEXT_INPUT_LENGTH) {
-    throw new Error(`text 太长（最多 ${MAX_TEXT_INPUT_LENGTH} 个字符）。`);
+    throw new Error(t(locale, 'replay.textTooLong', { max: MAX_TEXT_INPUT_LENGTH }));
   }
   if (/[^\x20-\x7E]/.test(text)) {
-    throw new Error('adb input text 只支持 ASCII 文本。');
+    throw new Error(t(locale, 'replay.textAsciiOnly'));
   }
   const escaped = text.replace(/ /g, '%s');
   await adb.shell(serial, `input text ${escapeShellArg(escaped)}`);
 }
 
-async function ensureTargetApp(memory: Memory, adb: AdbClient, serial: string, shell: ShellRunner) {
+async function ensureTargetApp(
+  memory: Memory,
+  adb: AdbClient,
+  serial: string,
+  shell: ShellRunner,
+  locale: ServerLocale,
+) {
   if (!memory.packageName) return;
   const foreground = await readForegroundApp(adb, serial).catch(() => undefined);
   const current = foreground?.split('/')[0]?.trim();
   if (current === memory.packageName) return;
-  await launchAndroidApp(shell, { packageName: memory.packageName });
+  await launchAndroidApp(shell, { packageName: memory.packageName }, locale);
 }
 
 async function runStep(
@@ -174,27 +179,32 @@ async function runStep(
   timing: { now: () => number; sleep: (ms: number) => Promise<void> },
 ): Promise<{ point?: MemoryPoint }> {
   const { adb, serial } = deps;
+  const locale = deps.locale ?? 'zh';
   const action = step.action;
   if (deps.signal?.aborted) throw new ReplayCancelledError();
 
   if (action.tool === 'app') {
-    await launchAndroidApp(shell, {
-      packageName: action.packageName,
-      appName: action.appName,
-      activityName: action.activityName,
-    });
+    await launchAndroidApp(
+      shell,
+      {
+        packageName: action.packageName,
+        appName: action.appName,
+        activityName: action.activityName,
+      },
+      locale,
+    );
     return {};
   }
 
   if (action.tool === 'key') {
     const keyCode = resolveKeyCode(action.key);
-    if (!keyCode) throw new Error(`不支持的按键：${action.key}`);
+    if (!keyCode) throw new Error(t(locale, 'replay.unsupportedKey', { key: action.key }));
     await adb.shell(serial, `input keyevent ${keyCode}`);
     return {};
   }
 
   if (action.tool === 'type') {
-    await typeText(adb, serial, action.text);
+    await typeText(adb, serial, action.text, locale);
     return {};
   }
 
@@ -204,11 +214,11 @@ async function runStep(
     now: timing.now,
   });
   const screen = ui.screen ?? memory.screen;
-  if (!screen) throw new Error('无法获取设备屏幕尺寸，无法执行点击或滑动。');
+  if (!screen) throw new Error(t(locale, 'replay.noScreenSize'));
 
   if (action.tool === 'tap') {
     const point = resolveTapPoint(step, ui, screen, memory.screen);
-    if (!point) throw new Error(`找不到目标节点：${step.title}`);
+    if (!point) throw new Error(t(locale, 'replay.targetNotFound', { title: step.title }));
     const duration = Math.max(0, Math.round(action.durationMs ?? 0));
     const command =
       duration > 0
@@ -231,6 +241,7 @@ async function runStep(
  * The run result is appended to the memory's history.
  */
 export async function replayMemory(memory: Memory, deps: ReplayDeps): Promise<ReplayRunResult> {
+  const locale = deps.locale ?? 'zh';
   const now = deps.now ?? (() => Date.now());
   const sleep =
     deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -248,7 +259,7 @@ export async function replayMemory(memory: Memory, deps: ReplayDeps): Promise<Re
   const shell: ShellRunner = (args) => deps.adb.shellArgs(deps.serial, args);
 
   try {
-    await ensureTargetApp(memory, deps.adb, deps.serial, shell);
+    await ensureTargetApp(memory, deps.adb, deps.serial, shell, locale);
     const startIndex = Math.max(0, Math.floor(deps.fromStep ?? 0));
     deps.onProgress?.({
       steps: [],
@@ -257,7 +268,7 @@ export async function replayMemory(memory: Memory, deps: ReplayDeps): Promise<Re
     for (let index = startIndex; index < memory.steps.length; index += 1) {
       if (deps.signal?.aborted) {
         result.status = 'cancelled';
-        result.error = '已取消';
+        result.error = t(locale, 'replay.cancelled');
         break;
       }
       const step = memory.steps[index]!;
@@ -280,10 +291,10 @@ export async function replayMemory(memory: Memory, deps: ReplayDeps): Promise<Re
       } catch (error) {
         if (error instanceof ReplayCancelledError || deps.signal?.aborted) {
           result.status = 'cancelled';
-          result.error = '已取消';
+          result.error = t(locale, 'replay.cancelled');
           break;
         }
-        const message = errorMessage(error);
+        const message = localizeErrorMessage(error, locale);
         const stepResult: ReplayStepResult = {
           stepId: step.id,
           index,
@@ -306,10 +317,10 @@ export async function replayMemory(memory: Memory, deps: ReplayDeps): Promise<Re
   } catch (error) {
     if (error instanceof ReplayCancelledError || deps.signal?.aborted) {
       result.status = 'cancelled';
-      result.error = '已取消';
+      result.error = t(locale, 'replay.cancelled');
     } else {
       result.status = 'failed';
-      result.error = errorMessage(error);
+      result.error = localizeErrorMessage(error, locale);
       const shot = await captureFailureScreenshot(deps);
       if (shot) result.screenshotBase64 = shot;
     }
@@ -332,6 +343,8 @@ export async function replayMemoryById(
   deps: ReplayDeps,
 ): Promise<ReplayRunResult> {
   const memory = readMemory(memoryId);
-  if (!memory) throw new Error(`记忆不存在：${memoryId}`);
+  if (!memory) {
+    throw new LocaleError('replay.memoryNotFound', { id: memoryId }, deps.locale ?? 'zh');
+  }
   return replayMemory(memory, deps);
 }

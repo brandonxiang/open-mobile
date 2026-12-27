@@ -8,7 +8,7 @@ import type { MemorySchedule } from '../../server/memory/schedule';
 import type { ReplayRunResult } from '../../server/memory/replay-history';
 import type { ReplayRunSnapshot } from '../../server/memory/replay-runs';
 import type { UiNode } from '../../server/device/ui-tree';
-import { translate } from '@/i18n';
+import { getLocale, translate } from '@/i18n';
 
 export interface DeviceUiSnapshot {
   nodes: UiNode[];
@@ -34,7 +34,9 @@ async function requestJson<T extends { error?: string }>(
   url: string,
   init?: RequestInit,
 ): Promise<T> {
-  const response = await fetch(url, init);
+  const headers = new Headers(init?.headers);
+  headers.set('x-openmob-locale', getLocale());
+  const response = await fetch(url, { ...init, headers });
   const payload = (await response.json().catch(() => undefined)) as T | undefined;
   if (!response.ok || !payload || payload.error) {
     throw new Error(

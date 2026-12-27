@@ -7,6 +7,7 @@ import {
   type StartScrcpySessionOptions,
 } from '../device/scrcpy';
 import { readUiState } from '../device/ui-state';
+import { localizeErrorMessage, localeFromRequest, t, type ServerLocale } from '../i18n';
 
 export const DEVICE_API_PREFIX = '/api/device/';
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -65,6 +66,7 @@ export function createDeviceRoutes(deps: DeviceRoutesDeps = {}) {
     res: ServerResponse,
   ): Promise<boolean> {
     const subPath = pathname.slice(DEVICE_API_PREFIX.length);
+    const locale = localeFromRequest(req);
     if (req.method === 'GET' && subPath === 'devices') {
       const devices = await adb.listDevices();
       sendJson(res, 200, { ok: true, devices: devices.map(toListEntry) });
@@ -75,10 +77,10 @@ export function createDeviceRoutes(deps: DeviceRoutesDeps = {}) {
       const url = new URL(req.url ?? '/', 'http://localhost');
       const serial = url.searchParams.get('serial')?.trim() ?? '';
       if (!serial) {
-        sendJson(res, 400, { ok: false, error: '缺少 serial 参数' });
+        sendJson(res, 400, { ok: false, error: t(locale, 'http.missingSerial') });
         return true;
       }
-      await streamDevice(serial, req, res);
+      await streamDevice(serial, req, res, locale);
       return true;
     }
 
@@ -86,7 +88,7 @@ export function createDeviceRoutes(deps: DeviceRoutesDeps = {}) {
       const body = await readJson<{ sessionId?: string; messages?: string[] }>(req);
       const active = body.sessionId ? sessions.get(body.sessionId) : undefined;
       if (!active) {
-        sendJson(res, 404, { ok: false, error: '控制会话不存在或已结束' });
+        sendJson(res, 404, { ok: false, error: t(locale, 'http.controlSessionNotFound') });
         return true;
       }
       const messages = Array.isArray(body.messages) ? body.messages : [];
@@ -101,14 +103,14 @@ export function createDeviceRoutes(deps: DeviceRoutesDeps = {}) {
       const body = await readJson<{ serial?: string }>(req);
       const serial = body.serial?.trim();
       if (!serial) {
-        sendJson(res, 400, { ok: false, error: '缺少 serial 参数' });
+        sendJson(res, 400, { ok: false, error: t(locale, 'http.missingSerial') });
         return true;
       }
       try {
         const state = await readUiState(adb, serial);
         sendJson(res, 200, { ok: true, ...state });
       } catch (error) {
-        sendJson(res, 500, { ok: false, error: toErrorMessage(error) });
+        sendJson(res, 500, { ok: false, error: localizeErrorMessage(error, locale) });
       }
       return true;
     }
@@ -117,7 +119,7 @@ export function createDeviceRoutes(deps: DeviceRoutesDeps = {}) {
       const body = await readJson<{ serial?: string; command?: string; args?: string[] }>(req);
       const serial = body.serial?.trim();
       if (!serial) {
-        sendJson(res, 400, { ok: false, error: '缺少 serial 参数' });
+        sendJson(res, 400, { ok: false, error: t(locale, 'http.missingSerial') });
         return true;
       }
       const result = Array.isArray(body.args)
@@ -127,11 +129,19 @@ export function createDeviceRoutes(deps: DeviceRoutesDeps = {}) {
       return true;
     }
 
-    sendJson(res, 404, { ok: false, error: `Unknown device endpoint: ${subPath}` });
+    sendJson(res, 404, {
+      ok: false,
+      error: t(locale, 'http.unknownDeviceEndpoint', { path: subPath }),
+    });
     return true;
   }
 
-  async function streamDevice(serial: string, req: IncomingMessage, res: ServerResponse) {
+  async function streamDevice(
+    serial: string,
+    req: IncomingMessage,
+    res: ServerResponse,
+    locale: ServerLocale,
+  ) {
     res.writeHead(200, {
       'content-type': 'application/octet-stream',
       'cache-control': 'no-store, no-transform',
@@ -162,11 +172,17 @@ export function createDeviceRoutes(deps: DeviceRoutesDeps = {}) {
     });
 
     try {
-      writeJson(DEVICE_FRAME.phase, { phase: 'pushing-server', detail: '推送 scrcpy server' });
+      writeJson(DEVICE_FRAME.phase, {
+        phase: 'pushing-server',
+        detail: t(locale, 'device.phase.pushingServer'),
+      });
       session = await startSession(adb, serial, { onLog: writeLog });
       sessionId = `device-${randomUUID()}`;
       sessions.set(sessionId, { id: sessionId, serial, scrcpy: session });
-      writeJson(DEVICE_FRAME.phase, { phase: 'starting-stream', detail: '启动视频流' });
+      writeJson(DEVICE_FRAME.phase, {
+        phase: 'starting-stream',
+        detail: t(locale, 'device.phase.startingStream'),
+      });
       writeJson(DEVICE_FRAME.metadata, {
         sessionId,
         serial,
@@ -190,13 +206,13 @@ export function createDeviceRoutes(deps: DeviceRoutesDeps = {}) {
         }
       } catch (error) {
         if (!closed) {
-          writeJson(DEVICE_FRAME.error, { error: toErrorMessage(error) });
+          writeJson(DEVICE_FRAME.error, { error: localizeErrorMessage(error, locale) });
         }
       } finally {
         reader.releaseLock();
       }
     } catch (error) {
-      writeJson(DEVICE_FRAME.error, { error: toErrorMessage(error) });
+      writeJson(DEVICE_FRAME.error, { error: localizeErrorMessage(error, locale) });
     } finally {
       await cleanup();
       if (!res.writableEnded) {
@@ -237,10 +253,6 @@ function toListEntry(device: AdbDevice): DeviceListEntry {
     product: device.product,
     name: device.model ?? device.device ?? device.serial,
   };
-}
-
-function toErrorMessage(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function readJson<T>(req: IncomingMessage): Promise<T> {

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { AdbClient } from '../device/adb';
+import { LocaleError, localizeErrorMessage, type ServerLocale } from '../i18n';
 import type { Memory } from './memory-model';
 import { replayMemory } from './replay-engine';
-import { acquireDeviceLock, formatDeviceBusyError, releaseDeviceLock } from '../device/device-lock';
+import { acquireDeviceLock, deviceLockKindLabel, releaseDeviceLock } from '../device/device-lock';
 import { appendReplayRun, type ReplayRunResult, type ReplayStepResult } from './replay-history';
 
 export type LiveRunStatus = 'running' | 'ok' | 'failed' | 'cancelled';
@@ -27,6 +28,7 @@ export interface StartReplayRunOptions {
   adb: AdbClient;
   serial: string;
   fromStep?: number;
+  locale?: ServerLocale;
 }
 
 interface ActiveRun {
@@ -80,14 +82,19 @@ export function findActiveRunForMemory(memoryId: string): ReplayRunSnapshot | un
  */
 export function startReplayRun(options: StartReplayRunOptions): ReplayRunSnapshot {
   const { memory, adb, serial, fromStep } = options;
+  const locale = options.locale ?? 'zh';
   if (findActiveRunForMemory(memory.id)) {
-    throw new Error('这条记忆正在回放中');
+    throw new LocaleError('replay.runningAlready', undefined, locale);
   }
   const runId = `run-${randomUUID()}`;
   const holderId = `replay:${runId}`;
   const lock = acquireDeviceLock(serial, { holderId, kind: 'replay', memoryId: memory.id });
   if (!lock.ok) {
-    throw new Error(formatDeviceBusyError(serial, lock.current));
+    throw new LocaleError(
+      'lock.busy',
+      { serial, kind: deviceLockKindLabel(lock.current.kind, locale) },
+      locale,
+    );
   }
   const controller = new AbortController();
   const snapshot: ReplayRunSnapshot = {
@@ -108,6 +115,7 @@ export function startReplayRun(options: StartReplayRunOptions): ReplayRunSnapsho
         serial,
         fromStep,
         runId,
+        locale,
         signal: controller.signal,
         onProgress: (progress) => {
           if (snapshot.status !== 'running') return;
@@ -123,7 +131,7 @@ export function startReplayRun(options: StartReplayRunOptions): ReplayRunSnapsho
       if (result.error) snapshot.error = result.error;
       delete snapshot.currentStepIndex;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = localizeErrorMessage(error, locale);
       const finishedAt = new Date().toISOString();
       const result: ReplayRunResult = {
         id: runId,

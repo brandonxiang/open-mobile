@@ -1,4 +1,4 @@
-import { translate } from '@/i18n';
+import { getLocale, translate } from '@/i18n';
 
 export interface DeviceListEntry {
   serial: string;
@@ -40,6 +40,10 @@ const FRAME = {
 } as const;
 
 const DEVICE_API = '/api/device';
+
+function localeHeaders(): Record<string, string> {
+  return { 'x-openmob-locale': getLocale() };
+}
 function serviceUnavailable() {
   return translate('deviceApi.serviceUnavailable');
 }
@@ -47,7 +51,7 @@ function serviceUnavailable() {
 export async function listDevices(): Promise<DeviceListEntry[]> {
   let response: Response;
   try {
-    response = await fetch(`${DEVICE_API}/devices`);
+    response = await fetch(`${DEVICE_API}/devices`, { headers: localeHeaders() });
   } catch {
     throw new Error(serviceUnavailable());
   }
@@ -65,7 +69,7 @@ export async function listDevices(): Promise<DeviceListEntry[]> {
 export async function shell(serial: string, args: string[]): Promise<DeviceShellResult> {
   const response = await fetch(`${DEVICE_API}/shell`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...localeHeaders() },
     body: JSON.stringify({ serial, args }),
   });
   const payload = (await response.json().catch(() => undefined)) as
@@ -86,7 +90,7 @@ export async function shell(serial: string, args: string[]): Promise<DeviceShell
 export async function sendControlMessages(sessionId: string, messages: string[]) {
   const response = await fetch(`${DEVICE_API}/control`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...localeHeaders() },
     body: JSON.stringify({ sessionId, messages }),
   });
   if (!response.ok) {
@@ -118,7 +122,10 @@ export async function openDeviceStream(
 ): Promise<DeviceStreamMetadata> {
   let response: Response;
   try {
-    response = await fetch(`${DEVICE_API}/stream?serial=${encodeURIComponent(serial)}`, { signal });
+    response = await fetch(`${DEVICE_API}/stream?serial=${encodeURIComponent(serial)}`, {
+      signal,
+      headers: localeHeaders(),
+    });
   } catch (error) {
     if (signal.aborted) throw error;
     throw new Error(serviceUnavailable());

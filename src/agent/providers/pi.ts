@@ -1,7 +1,7 @@
 import type { AgentApprovalRequest, AgentChatMessage, ToolRisk } from '../types';
 import type { AgentProvider, AgentProviderEvent } from '../runtime';
 import type { AgentProviderConfig } from './config';
-import { translate } from '@/i18n';
+import { getLocale, translate } from '@/i18n';
 
 /**
  * Browser side of the Pi agent engine.
@@ -47,7 +47,7 @@ export function createPiAgentProvider(
       try {
         response = await fetchImpl('/api/agent/run', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', 'x-openmob-locale': getLocale() },
           body: JSON.stringify({
             conversationId: conversation,
             userMessage,
@@ -152,7 +152,7 @@ export function createPiAgentProvider(
     async respondApproval(conversationId, requestId, approved) {
       await fetchImpl('/api/agent/approval', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-openmob-locale': getLocale() },
         body: JSON.stringify({ conversationId, requestId, approved }),
       }).catch(() => undefined);
     },
@@ -182,6 +182,7 @@ export async function fetchConversationHistory(
   try {
     const response = await fetchImpl(
       `/api/agent/history?conversationId=${encodeURIComponent(conversationId)}`,
+      { headers: { 'x-openmob-locale': getLocale() } },
     );
     if (!response.ok) return [];
     const payload = (await response.json()) as { ok?: boolean; messages?: AgentChatMessage[] };
@@ -194,7 +195,7 @@ export async function fetchConversationHistory(
 export async function cancelAgentRun(conversationId: string, fetchImpl: typeof fetch = fetch) {
   await fetchImpl('/api/agent/cancel', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'x-openmob-locale': getLocale() },
     body: JSON.stringify({ conversationId }),
   }).catch(() => undefined);
 }

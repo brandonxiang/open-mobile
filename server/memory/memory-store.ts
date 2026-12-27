@@ -11,6 +11,7 @@ import {
   type MemoryStepInput,
   type ScreenSize,
 } from './memory-model';
+import { LocaleError } from '../i18n';
 import { computeNextRunAt, type MemorySchedule } from './schedule';
 
 const MEMORY_ID_PATTERN = /^[\w.-]+$/;
@@ -58,10 +59,10 @@ export interface CreateMemoryInput {
 export function createMemory(input: CreateMemoryInput): Memory {
   const name = input.name.trim();
   if (!name) {
-    throw new Error('记忆名称不能为空。');
+    throw new LocaleError('memory.nameEmpty');
   }
   if (input.source !== 'manual' && input.source !== 'agent') {
-    throw new Error(`不支持的录制来源：${String(input.source)}`);
+    throw new LocaleError('memory.sourceUnsupported', { source: String(input.source) });
   }
   const id = input.id && isValidMemoryId(input.id) ? input.id : randomUUID();
   const now = new Date().toISOString();
@@ -102,7 +103,7 @@ export function updateMemorySteps(
 ): Memory {
   const memory = readMemory(id);
   if (!memory) {
-    throw new Error(`记忆不存在：${id}`);
+    throw new LocaleError('memory.notFound', { id });
   }
   const updated = appendSteps(memory, source, steps.map(normalizeStep));
   writeMemory(updated);
@@ -113,11 +114,11 @@ export function updateMemorySteps(
 export function renameMemory(id: string, name: string, now = new Date()): Memory {
   const trimmed = name.trim();
   if (!trimmed) {
-    throw new Error('记忆名称不能为空。');
+    throw new LocaleError('memory.nameEmpty');
   }
   const memory = readMemory(id);
   if (!memory) {
-    throw new Error(`记忆不存在：${id}`);
+    throw new LocaleError('memory.notFound', { id });
   }
   const next: Memory = { ...memory, name: trimmed, updatedAt: now.toISOString() };
   writeMemory(next);
@@ -128,7 +129,7 @@ export function renameMemory(id: string, name: string, now = new Date()): Memory
 export function replaceMemorySteps(id: string, steps: MemoryStepInput[], now = new Date()): Memory {
   const memory = readMemory(id);
   if (!memory) {
-    throw new Error(`记忆不存在：${id}`);
+    throw new LocaleError('memory.notFound', { id });
   }
   const next: Memory = {
     ...memory,
@@ -147,7 +148,7 @@ export function updateMemorySchedule(
 ): Memory {
   const memory = readMemory(id);
   if (!memory) {
-    throw new Error(`记忆不存在：${id}`);
+    throw new LocaleError('memory.notFound', { id });
   }
   const next: Memory = { ...memory, schedule, updatedAt: now.toISOString() };
   const nextRunAt = computeNextRunAt(schedule, now);

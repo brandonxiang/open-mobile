@@ -38,4 +38,11 @@ describe('checkAdb', () => {
     expect(check.detail).toContain('没有找到 adb 命令');
     expect(check.hint).toContain('platform-tools');
   });
+
+  it('reports check details in English when the locale is en', async () => {
+    const check = await checkAdb(async () => [], 'en');
+    expect(check.status).toBe('warn');
+    expect(check.detail).toBe('adb works but no Android device is connected');
+    expect(check.hint).toContain('USB debugging');
+  });
 });
