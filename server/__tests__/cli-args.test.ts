@@ -45,6 +45,21 @@ describe('cli args', () => {
     expect(parseCliArgs(['-v'], {})).toMatchObject({ version: true });
   });
 
+  it('reads replay target, serial and memories', () => {
+    expect(parseCliArgs(['replay', 'mem-1'], {})).toMatchObject({
+      command: 'replay',
+      target: 'mem-1',
+    });
+    expect(parseCliArgs(['replay', 'mem-1', '--serial', 'serial-2'], {})).toMatchObject({
+      serial: 'serial-2',
+    });
+    expect(parseCliArgs(['replay', 'mem-1', '--serial=serial-3'], {})).toMatchObject({
+      serial: 'serial-3',
+    });
+    expect(parseCliArgs(['memories'], {}).command).toBe('memories');
+    expect(() => parseCliArgs(['replay', 'mem-1', 'extra'], {})).toThrow('Unexpected argument');
+  });
+
   it('rejects bad input', () => {
     expect(() => parseCliArgs(['--port', 'abc'], {})).toThrow('Invalid port');
     expect(() => parseCliArgs(['--port'], {})).toThrow('--port requires a value');

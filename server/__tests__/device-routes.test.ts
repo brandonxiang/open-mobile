@@ -220,4 +220,52 @@ describe('device routes', () => {
     releaseVideo?.();
     await reader.cancel();
   });
+
+  it('returns the parsed control tree, foreground package and screen size', async () => {
+    const xml = `<hierarchy><node text="签到" resource-id="com.demo:id/checkin" class="android.widget.Button" clickable="true" bounds="[100,200][980,400]" /></hierarchy>`;
+    const shell = vi.fn(async (_serial: string, command: string) => {
+      if (command.includes('uiautomator dump')) {
+        return {
+          exitCode: 0,
+          stdout: `UI hierchary dumped to: /data/local/tmp/window_dump.xml\n${xml}`,
+          stderr: '',
+        };
+      }
+      if (command.includes('wm size')) {
+        return { exitCode: 0, stdout: 'Physical size: 1080x2400\n', stderr: '' };
+      }
+      return {
+        exitCode: 0,
+        stdout: 'topResumedActivity=ActivityRecord{1a2b u0 com.demo/.MainActivity t5}\n',
+        stderr: '',
+      };
+    });
+    const adb = { shell } as unknown as AdbClient;
+    const routes = createDeviceRoutes({ adb });
+    const started = await startServer(routes);
+    server = started.server;
+
+    const response = await fetch(`${started.baseUrl}/api/device/ui`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ serial: 'serial-1' }),
+    });
+    const payload = (await response.json()) as {
+      ok: boolean;
+      packageName?: string;
+      screen?: { width: number; height: number };
+      nodes: Array<{ text?: string; id?: string }>;
+    };
+    expect(payload.ok).toBe(true);
+    expect(payload.packageName).toBe('com.demo');
+    expect(payload.screen).toEqual({ width: 1080, height: 2400 });
+    expect(payload.nodes[0]).toMatchObject({ text: '签到', id: 'com.demo:id/checkin' });
+
+    const missingSerial = await fetch(`${started.baseUrl}/api/device/ui`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    expect(missingSerial.status).toBe(400);
+  });
 });

@@ -4,8 +4,14 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createOpenMobServer } from './http-server';
+import { createAdbClient } from './adb';
 import { CLI_USAGE, DEFAULT_PORT, parseCliArgs } from './cli-args';
+import { resolveDeviceSerial } from './device-context';
 import { formatDoctorReport, runDoctor } from './doctor';
+import { listMemories, readMemory } from './memory-store';
+import { replayMemoryById } from './replay-engine';
+import { listReplayRuns } from './replay-history';
+import { formatSchedule } from './schedule';
 import { runUpdate } from './update';
 import { checkForUpdate, updateCheckDisabled } from './update-check';
 
@@ -122,6 +128,69 @@ export async function runCli(argv: string[] = process.argv.slice(2)) {
     });
     console.log(outcome.message);
     if (outcome.status === 'failed') {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (options.command === 'memories') {
+    const memories = listMemories();
+    if (memories.length === 0) {
+      console.log('还没有保存的记忆。');
+      return;
+    }
+    for (const memory of memories) {
+      const lastRun = listReplayRuns(memory.id)[0];
+      const last = lastRun
+        ? `${lastRun.status === 'ok' ? '成功' : '失败'}（${lastRun.finishedAt}）`
+        : '未运行';
+      const schedule = memory.schedule?.enabled
+        ? `${formatSchedule(memory.schedule)}，下次 ${memory.nextRunAt ?? '待定'}`
+        : '未调度';
+      console.log(
+        `${memory.id}  ${memory.name}  [${memory.source}]  ${memory.steps.length} 步  上次：${last}  ${schedule}`,
+      );
+    }
+    return;
+  }
+
+  if (options.command === 'replay') {
+    const memoryId = options.target;
+    if (!memoryId) {
+      console.error('openmob: replay 需要记忆 id：openmob replay <memory-id>');
+      process.exitCode = 1;
+      return;
+    }
+    const memory = readMemory(memoryId);
+    if (!memory) {
+      console.error(`openmob: 记忆不存在：${memoryId}`);
+      process.exitCode = 1;
+      return;
+    }
+    const adb = createAdbClient();
+    let serial: string | undefined;
+    try {
+      serial = await resolveDeviceSerial(adb, options.serial);
+    } catch (error) {
+      console.error(`openmob: ${error instanceof Error ? error.message : String(error)}`);
+      process.exitCode = 1;
+      return;
+    }
+    if (!serial) {
+      console.error('openmob: 没有已连接的 Android 设备');
+      process.exitCode = 1;
+      return;
+    }
+    const run = await replayMemoryById(memoryId, { adb, serial });
+    for (const step of run.steps) {
+      const mark = step.status === 'ok' ? '✓' : '✗';
+      const suffix = step.error ? ` — ${step.error}` : '';
+      console.log(`${mark} ${step.index + 1}. ${step.title}${suffix} (${step.durationMs}ms)`);
+    }
+    if (run.status === 'ok') {
+      console.log(`记忆「${memory.name}」回放成功（${run.steps.length} 步）`);
+    } else {
+      console.error(`记忆「${memory.name}」回放失败：${run.error ?? '未知错误'}`);
       process.exitCode = 1;
     }
     return;

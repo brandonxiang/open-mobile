@@ -30,6 +30,21 @@ describe('components/AgentConversation', () => {
     expect(screen.getByRole('button', { name: '发送' })).toBeDisabled();
   });
 
+  it('locks the composer while a manual recording owns the channel', () => {
+    render(
+      <AgentConversation
+        {...baseProps}
+        messages={[]}
+        inputValue=""
+        onInputChange={vi.fn()}
+        inputDisabled
+      />,
+    );
+
+    const textarea = screen.getByPlaceholderText('手动录制中，结束录制后才能发送消息');
+    expect(textarea).toBeDisabled();
+  });
+
   it('submits and clears the current chat input from visible buttons', () => {
     const handleInputChange = vi.fn();
     const handleSubmit = vi.fn();
@@ -117,5 +132,59 @@ describe('components/AgentConversation', () => {
     expect(screen.getByRole('heading', { name: '检查支付页按钮和错误态' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '重命名话题' }));
     expect(handleRename).toHaveBeenCalledOnce();
+  });
+
+  it('starts agent recording and shows the step counter with stop/discard actions', () => {
+    const onStartAgentRecording = vi.fn();
+    const onStopAgentRecording = vi.fn();
+    const onDiscardAgentRecording = vi.fn();
+
+    const { rerender } = render(
+      <AgentConversation
+        {...baseProps}
+        messages={[]}
+        inputValue=""
+        onInputChange={vi.fn()}
+        agentRecording={{ active: false, busy: false, stepCount: 0 }}
+        onStartAgentRecording={onStartAgentRecording}
+        onStopAgentRecording={onStopAgentRecording}
+        onDiscardAgentRecording={onDiscardAgentRecording}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '开始 Agent 录制' }));
+    expect(onStartAgentRecording).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <AgentConversation
+        {...baseProps}
+        messages={[]}
+        inputValue=""
+        onInputChange={vi.fn()}
+        agentRecording={{ active: true, busy: false, stepCount: 3 }}
+        onStartAgentRecording={onStartAgentRecording}
+        onStopAgentRecording={onStopAgentRecording}
+        onDiscardAgentRecording={onDiscardAgentRecording}
+      />,
+    );
+    expect(screen.getByText('Agent 录制中 · 3 步')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '结束录制' }));
+    fireEvent.click(screen.getByRole('button', { name: /丢\s*弃/ }));
+    expect(onStopAgentRecording).toHaveBeenCalledTimes(1);
+    expect(onDiscardAgentRecording).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables starting an agent recording while the manual recorder owns the channel', () => {
+    render(
+      <AgentConversation
+        {...baseProps}
+        messages={[]}
+        inputValue=""
+        onInputChange={vi.fn()}
+        agentRecording={{ active: false, busy: false, stepCount: 0, startDisabled: true }}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '开始 Agent 录制' })).toBeDisabled();
   });
 });

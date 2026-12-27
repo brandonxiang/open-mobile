@@ -26,6 +26,7 @@
     "ts-check": "tsrs --noEmit --fast",
     "lint": "vp lint --fix",
     "format": "vp fmt",
+    "docs:build": "node scripts/build-docs.mjs",
     "test": "vp test",
     "test:coverage": "vp test run --coverage",
     "release": "release-it"

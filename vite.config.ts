@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react';
 import { createHtmlPlugin } from 'vite-plugin-html';
 import { fileURLToPath } from 'url';
 import { createAgentMiddleware } from './server/routes';
+import { createScheduler } from './server/scheduler';
 
 // https://vitejs.dev/config/
 const mode = process.env.NODE_ENV ?? 'development';
@@ -18,9 +19,15 @@ function agentServerPlugin(): Plugin {
     name: 'openmob-agent-server',
     configureServer(server) {
       server.middlewares.use(createAgentMiddleware());
+      const scheduler = createScheduler();
+      scheduler.start();
+      server.httpServer?.once('close', () => scheduler.stop());
     },
     configurePreviewServer(server) {
       server.middlewares.use(createAgentMiddleware());
+      const scheduler = createScheduler();
+      scheduler.start();
+      server.httpServer?.once('close', () => scheduler.stop());
     },
   };
 }
@@ -50,9 +57,10 @@ export default defineConfig({
   base: './',
   fmt: {
     singleQuote: true,
+    ignorePatterns: ['site/docs-data.js'],
   },
   lint: {
-    ignorePatterns: ['dist/', 'node_modules/'],
+    ignorePatterns: ['dist/', 'node_modules/', 'site/docs-data.js'],
     options: {
       typeAware: true,
       typeCheck: true,

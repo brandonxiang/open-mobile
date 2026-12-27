@@ -2,12 +2,20 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   cancelRun,
   deliverApproval,
+  getActiveRunInfo,
   resetConversation,
   startAgentRun,
   type AgentRunRequest,
   type AgentRunEvent,
 } from './agent-runs';
+import {
+  discardAgentRecording,
+  getAgentRecordingStatus,
+  startAgentRecording,
+  stopAgentRecording,
+} from './agent-recording';
 import { DEVICE_API_PREFIX, handleDeviceRequest } from './device-routes';
+import { handleMemoryRequest, isMemoryPath } from './memory-routes';
 import { readConversationHistory } from './agent-history';
 import { listAvailableModels, loadPromptTemplates, resolveProjectRoot } from './pi-runtime';
 
@@ -25,6 +33,19 @@ export function createAgentMiddleware() {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (url.pathname.startsWith(DEVICE_API_PREFIX)) {
       handleDeviceRequest(url.pathname, req, res).catch((error) => {
+        if (res.headersSent) {
+          res.end();
+          return;
+        }
+        sendJson(res, 500, {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+      return;
+    }
+    if (isMemoryPath(url.pathname)) {
+      handleMemoryRequest(url.pathname, req, res).catch((error) => {
         if (res.headersSent) {
           res.end();
           return;
@@ -109,6 +130,65 @@ async function handleRequest(pathname: string, req: IncomingMessage, res: Server
   if (req.method === 'POST' && pathname === 'reset') {
     const body = await readJson<{ conversationId: string }>(req);
     sendJson(res, 200, { ok: resetConversation(body.conversationId) });
+    return;
+  }
+
+  if (pathname === 'recording' && req.method === 'GET') {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const conversationId = url.searchParams.get('conversationId')?.trim();
+    if (!conversationId) {
+      sendJson(res, 400, { ok: false, error: '缺少 conversationId 参数' });
+      return;
+    }
+    sendJson(res, 200, { ok: true, recording: getAgentRecordingStatus(conversationId) });
+    return;
+  }
+
+  if (pathname.startsWith('recording/') && req.method === 'POST') {
+    const action = pathname.slice('recording/'.length);
+    const body = await readJson<{ conversationId?: string }>(req);
+    const conversationId = body.conversationId?.trim();
+    if (!conversationId) {
+      sendJson(res, 400, { ok: false, error: '缺少 conversationId 参数' });
+      return;
+    }
+    try {
+      if (action === 'start') {
+        const memory = startAgentRecording(conversationId, {
+          activeRun: getActiveRunInfo(conversationId),
+        });
+        sendJson(res, 200, {
+          ok: true,
+          recording: getAgentRecordingStatus(conversationId),
+          memory,
+        });
+        return;
+      }
+      if (action === 'stop') {
+        const memory = await stopAgentRecording(conversationId);
+        sendJson(res, 200, {
+          ok: true,
+          recording: getAgentRecordingStatus(conversationId),
+          memory,
+        });
+        return;
+      }
+      if (action === 'discard') {
+        await discardAgentRecording(conversationId);
+        sendJson(res, 200, {
+          ok: true,
+          recording: getAgentRecordingStatus(conversationId),
+        });
+        return;
+      }
+    } catch (error) {
+      sendJson(res, 400, {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+    sendJson(res, 404, { ok: false, error: `Unknown recording endpoint: ${pathname}` });
     return;
   }
 

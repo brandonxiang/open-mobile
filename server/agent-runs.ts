@@ -10,6 +10,12 @@ import { createAdbClient, type AdbClient } from './adb';
 import { deleteConversationSession, openConversationSession } from './agent-history';
 import { collectDeviceContext, formatDeviceContext, resolveDeviceSerial } from './device-context';
 import {
+  bindAgentRecordingRun,
+  finishAgentRecordingForRun,
+  recordAgentToolExecution,
+} from './agent-recording';
+import { acquireDeviceLock, formatDeviceBusyError, releaseDeviceLock } from './device-lock';
+import {
   createPhoneTools,
   type PhoneToolContext,
   type PhoneTools,
@@ -186,6 +192,14 @@ export function getActiveRunId(conversationId: string) {
   return sessions.get(conversationId)?.activeRun?.id;
 }
 
+export function getActiveRunInfo(conversationId: string) {
+  const run = sessions.get(conversationId)?.activeRun;
+  if (!run) return undefined;
+  const info: { runId: string; serial?: string } = { runId: run.id };
+  if (run.serial) info.serial = run.serial;
+  return info;
+}
+
 export function cancelRun(conversationId: string) {
   const entry = sessions.get(conversationId);
   if (!entry) return false;
@@ -232,6 +246,9 @@ function toolContextFor(conversationId: string): PhoneToolContext {
         return true;
       }
       return run.requestApproval(request);
+    },
+    onToolExecuted(record) {
+      return recordAgentToolExecution(conversationId, run.id, record);
     },
   };
 }
@@ -368,10 +385,26 @@ export async function startAgentRun(
   const run = new AgentRun(write, onClose);
   write({ type: 'run-start', runId: run.id });
 
+  let lockedDevice: { serial: string; holderId: string } | undefined;
+  const releaseDevice = () => {
+    if (!lockedDevice) return;
+    releaseDeviceLock(lockedDevice.serial, lockedDevice.holderId);
+    lockedDevice = undefined;
+  };
+
   try {
     const adb = getAdbClient();
     run.serial = await resolveDeviceSerial(adb, request.deviceSerial);
     run.approvalMode = normalizeApprovalMode(request.config.approval);
+    if (run.serial) {
+      const holderId = `agent-run:${run.id}`;
+      const lock = acquireDeviceLock(run.serial, { holderId, kind: 'agent-run' });
+      if (!lock.ok) {
+        run.close(formatDeviceBusyError(run.serial, lock.current));
+        return;
+      }
+      lockedDevice = { serial: run.serial, holderId };
+    }
 
     const entry = await getOrCreateSession(request.conversationId, request);
     if (entry.activeRun) {
@@ -380,10 +413,17 @@ export async function startAgentRun(
     entry.activeRun = run;
 
     const deviceContext = await collectDeviceContext(adb, run.serial);
+    bindAgentRecordingRun(
+      request.conversationId,
+      run.id,
+      deviceContext.foregroundApp?.split('/')[0]?.trim(),
+    );
     const prompt = `${formatDeviceContext(deviceContext)}\n\n用户请求：${request.userMessage}`;
     await entry.session.prompt(prompt);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    await finishAgentRecordingForRun(request.conversationId, run.id);
+    releaseDevice();
     run.close(message);
     return;
   }
@@ -392,5 +432,7 @@ export async function startAgentRun(
   if (entry?.activeRun === run) {
     entry.activeRun = undefined;
   }
+  await finishAgentRecordingForRun(request.conversationId, run.id);
+  releaseDevice();
   run.close();
 }

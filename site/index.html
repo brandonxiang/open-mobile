@@ -6,7 +6,7 @@
     <title>OpenMob — a real phone in the browser, an agent that asks first</title>
     <meta
       name="description"
-      content="OpenMob mirrors an Android phone over USB or an Android emulator into the browser and lets an AI agent inspect, tap and type — locally, with approval gates on every risky action."
+      content="OpenMob mirrors an Android phone or emulator into the browser, lets an AI agent operate it with approval gates, and replays recorded paths as memories on a schedule."
     />
     <meta name="theme-color" content="#f2f5f2" />
     <script>
@@ -28,7 +28,7 @@
     />
     <meta
       property="og:description"
-      content="Screen mirroring for Android phones over USB and emulators, with WebCodecs, plus a local AI agent with adb hands and human approval gates."
+      content="Mirror an Android phone into the browser, let an AI agent operate it with approval gates, and replay recorded paths as memories on a schedule."
     />
     <meta property="og:type" content="website" />
     <link rel="canonical" href="https://openmob.brandonxiang.top/" />
@@ -42,22 +42,24 @@
     />
     <link rel="stylesheet" href="./styles.css" />
   </head>
-  <body>
+  <body data-page="home">
     <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
 
     <header class="site-header">
       <div class="wrap header-inner">
-        <a class="brand" href="#top" aria-label="OpenMob home">
+        <a class="brand" href="./index.html" aria-label="OpenMob home">
           <img src="./logo.svg" alt="" width="30" height="30" />
           <span>OpenMob</span>
         </a>
         <nav class="nav" aria-label="Primary">
-          <a href="#features" data-i18n="nav.features">Capabilities</a>
-          <a href="#loop" data-i18n="nav.loop">How it works</a>
-          <a href="#why" data-i18n="nav.why">Why it matters</a>
+          <a href="#features" data-i18n="nav.features">Modules</a>
+          <a href="#highlight" data-i18n="nav.highlight">Replay</a>
           <a href="#install" data-i18n="nav.install">Quick start</a>
         </nav>
         <div class="header-actions">
+          <a class="btn btn-solid btn-small docs-link" href="./docs.html" data-i18n="nav.docs"
+            >Docs</a
+          >
           <div class="lang-switch" role="group" aria-label="Language">
             <button type="button" data-lang="en" aria-pressed="true">EN</button>
             <button type="button" data-lang="zh" aria-pressed="false">中文</button>
@@ -101,36 +103,29 @@
     </header>
 
     <main id="main">
-      <!-- HERO -->
       <section class="hero" id="top">
         <div class="wrap hero-grid">
           <div class="hero-copy">
             <p class="eyebrow">
               <span class="dot" aria-hidden="true"></span>
               <span data-i18n="hero.eyebrow"
-                >Local-first · Android over USB or emulator · AI agent</span
+                >Local-first · Android over USB or emulator · Mirror · Agent · Replay</span
               >
             </p>
             <h1 data-i18n-html="hero.title">
               A real phone in the browser.<br />
-              <span class="hl">An agent that asks first.</span>
+              <span class="hl">An agent that asks first — and repeats your workflow.</span>
             </h1>
             <p class="lede" data-i18n="hero.lede">
-              OpenMob mirrors an Android device — a phone over USB or an emulator — into a WebCodecs
-              canvas, then hands an AI agent adb eyes and hands. Runs on your machine — and every
-              risky move waits for your approval.
+              OpenMob mirrors an Android phone or emulator into a WebCodecs canvas, hands an AI
+              agent adb eyes and hands with approval gates, and records those paths as memories you
+              can replay on a schedule. Everything runs locally.
             </p>
             <div class="hero-cta">
               <a class="btn btn-solid" href="#install" data-i18n="hero.ctaPrimary">Get started</a>
-              <a
-                class="btn btn-outline"
-                href="https://github.com/brandonxiang/openmob"
-                target="_blank"
-                rel="noreferrer"
-                data-i18n="hero.ctaSecondary"
+              <a class="btn btn-outline" href="./docs.html" data-i18n="hero.ctaSecondary"
+                >Read the docs</a
               >
-                Read the source
-              </a>
             </div>
             <dl class="readout" aria-label="At a glance">
               <div>
@@ -142,8 +137,8 @@
                 <dd data-i18n="hero.readout2dd">8 adb actions</dd>
               </div>
               <div>
-                <dt data-i18n="hero.readout3dt">Approval modes</dt>
-                <dd data-i18n="hero.readout3dd">3, default auto-safe</dd>
+                <dt data-i18n="hero.readout3dt">Modules</dt>
+                <dd data-i18n="hero.readout3dd">Mirror · Agent · Replay</dd>
               </div>
               <div>
                 <dt data-i18n="hero.readout4dt">Cloud relays</dt>
@@ -152,7 +147,6 @@
             </dl>
           </div>
 
-          <!-- SIGNATURE: interactive bench -->
           <div class="rig" aria-label="Interactive demo of mirroring and approval">
             <div class="rig-bar">
               <div class="rig-title">
@@ -254,17 +248,17 @@
                       class="tree-code"
                       id="treeCode"
                     ><span class="t-dim">&lt;?xml version="1.0"?&gt;</span>
-<span class="t-tag">&lt;hierarchy</span> <span class="t-attr">rotation</span>=<span class="t-str">"0"</span><span class="t-tag">&gt;</span>
-  <span class="t-tag">&lt;node</span> <span class="t-attr">#11</span> <span class="t-attr">text</span>=<span class="t-str">"Network &amp; internet"</span>
-        <span class="t-attr">bounds</span>=<span class="t-str">"[48,340][1032,470]"</span> <span class="t-tag">/&gt;</span>
-  <span class="tree-row target" data-node="14"><span class="t-tag">&lt;node</span> <span class="t-attr">#14</span> <span class="t-attr">text</span>=<span class="t-str">"Wi-Fi"</span>
-        <span class="t-attr">clickable</span>=<span class="t-str">"true"</span>
-        <span class="t-attr">bounds</span>=<span class="t-str">"[48,490][1032,620]"</span> <span class="t-tag">/&gt;</span></span>
-  <span class="t-tag">&lt;node</span> <span class="t-attr">#17</span> <span class="t-attr">text</span>=<span class="t-str">"Bluetooth"</span> <span class="t-tag">/&gt;</span>
-  <span class="t-tag">&lt;node</span> <span class="t-attr">#20</span> <span class="t-attr">text</span>=<span class="t-str">"Display"</span> <span class="t-tag">/&gt;</span>
-  <span class="t-tag">&lt;node</span> <span class="t-attr">#23</span> <span class="t-attr">text</span>=<span class="t-str">"Battery"</span> <span class="t-tag">/&gt;</span>
-  <span class="t-dim">… 33 more nodes</span>
-<span class="t-tag">&lt;/hierarchy&gt;</span></pre>
+        <span class="t-tag">&lt;hierarchy</span> <span class="t-attr">rotation</span>=<span class="t-str">"0"</span><span class="t-tag">&gt;</span>
+          <span class="t-tag">&lt;node</span> <span class="t-attr">#11</span> <span class="t-attr">text</span>=<span class="t-str">"Network &amp; internet"</span>
+                <span class="t-attr">bounds</span>=<span class="t-str">"[48,340][1032,470]"</span> <span class="t-tag">/&gt;</span>
+          <span class="tree-row target" data-node="14"><span class="t-tag">&lt;node</span> <span class="t-attr">#14</span> <span class="t-attr">text</span>=<span class="t-str">"Wi-Fi"</span>
+                <span class="t-attr">clickable</span>=<span class="t-str">"true"</span>
+                <span class="t-attr">bounds</span>=<span class="t-str">"[48,490][1032,620]"</span> <span class="t-tag">/&gt;</span></span>
+          <span class="t-tag">&lt;node</span> <span class="t-attr">#17</span> <span class="t-attr">text</span>=<span class="t-str">"Bluetooth"</span> <span class="t-tag">/&gt;</span>
+          <span class="t-tag">&lt;node</span> <span class="t-attr">#20</span> <span class="t-attr">text</span>=<span class="t-str">"Display"</span> <span class="t-tag">/&gt;</span>
+          <span class="t-tag">&lt;node</span> <span class="t-attr">#23</span> <span class="t-attr">text</span>=<span class="t-str">"Battery"</span> <span class="t-tag">/&gt;</span>
+          <span class="t-dim">… 33 more nodes</span>
+        <span class="t-tag">&lt;/hierarchy&gt;</span></pre>
                   </div>
                 </div>
                 <p class="device-caption" id="deviceCaption" data-i18n="rig.caption">
@@ -276,115 +270,89 @@
         </div>
       </section>
 
-      <!-- CAPABILITIES -->
       <section class="section" id="features">
         <div class="wrap">
           <div class="section-head">
-            <p class="eyebrow" data-i18n="features.eyebrow">Capabilities</p>
-            <h2 data-i18n="features.title">Mirror, inspect, act — with guardrails.</h2>
+            <p class="eyebrow" data-i18n="features.eyebrow">Modules</p>
+            <h2 data-i18n="features.title">Five building blocks, one process.</h2>
             <p class="section-lede" data-i18n="features.lede">
-              Six pieces working as one loop. Nothing is mocked: the browser decodes the real device
-              stream and the agent calls real adb on real hardware.
+              Every module has a chapter in the docs. Pick one to read how it works, or jump
+              straight to the replay walkthrough.
             </p>
           </div>
 
           <div class="feature-grid">
-            <article class="feature-card">
-              <p class="card-kicker">CAST</p>
-              <h3 data-i18n="f1.title">USB screen mirroring</h3>
-              <p data-i18n="f1.body">
-                The server bootstraps scrcpy through adb forward and streams H.264 to the page.
-                WebCodecs decodes it, and pointer events travel back as touch gestures. No emulator,
-                no vendor driver, no plugins.
+            <a class="feature-card doc-card" href="./docs.html#mirror">
+              <p class="card-kicker">MIRROR</p>
+              <h3 data-i18n="mod.mirror.title">Screen mirroring</h3>
+              <p data-i18n="mod.mirror.body">
+                USB phones and emulators streamed over H.264 to a WebCodecs canvas, with touch and
+                keyboard input sent back to the device.
               </p>
-              <p class="card-meta">scrcpy 3.3.3 · /api/device/stream · WebCodecs</p>
-            </article>
-
-            <article class="feature-card">
-              <p class="card-kicker">SENSE</p>
-              <h3 data-i18n="f2.title">An agent that reads the screen</h3>
-              <p data-i18n="f2.body">
-                Before choosing an action, the agent can dump the Android control tree, take a
-                screenshot and check which app is in front. It works from the screen as it actually
-                is, not from guesswork.
+              <p class="card-meta">scrcpy 3.3.3 · /api/device/stream</p>
+            </a>
+            <a class="feature-card doc-card" href="./docs.html#agent">
+              <p class="card-kicker">AGENT</p>
+              <h3 data-i18n="mod.agent.title">Agent with approval gates</h3>
+              <p data-i18n="mod.agent.body">
+                A local Pi agent reads the control tree, taps and types through adb — and waits for
+                your yes on anything risky.
               </p>
-              <p class="card-meta">ui · screenshot · app current</p>
-            </article>
-
-            <article class="feature-card">
-              <p class="card-kicker">ACT</p>
-              <h3 data-i18n="f3.title">Eight tools, one phone</h3>
-              <p data-i18n="f3.body">
-                Tap or long-press a node or coordinate, swipe, type up to 500 characters, send keys,
-                launch or list apps, and fall back to adb shell when nothing else fits.
+              <p class="card-meta">8 tools · 3 approval modes</p>
+            </a>
+            <a class="feature-card feature-card-accent doc-card" href="./docs.html#replay">
+              <p class="card-kicker">REPLAY · MEMORY</p>
+              <h3 data-i18n="mod.replay.title">Record once, replay on schedule</h3>
+              <p data-i18n="mod.replay.body">
+                Save what you or the agent did as a memory with semantic anchors, then replay it on
+                demand or on an interval, daily or weekly plan.
               </p>
-              <p class="card-meta">ui · screenshot · tap · swipe · type · key · app · adbShell</p>
-            </article>
-
-            <article class="feature-card feature-card-accent">
-              <p class="card-kicker">GUARD</p>
-              <h3 data-i18n="f4.title">Risk-aware approval gates</h3>
-              <p data-i18n="f4.body">
-                Every tool call is classified read, interactive or high. Pick always-ask, auto-safe
-                (only high-risk confirms) or full-approve. Reject a request and the session stops
-                without touching the device.
+              <p class="card-meta">anchors · cleanup · runs · scheduler</p>
+            </a>
+            <a class="feature-card doc-card" href="./docs.html#cli">
+              <p class="card-kicker">CLI</p>
+              <h3 data-i18n="mod.cli.title">One command line</h3>
+              <p data-i18n="mod.cli.body">
+                Serve the app, replay a memory, list memories, check the environment or upgrade —
+                all from openmob.
               </p>
-              <p class="card-meta" data-i18n="f4.meta">
-                read / interactive / high · per-run approval
+              <p class="card-meta">openmob serve · replay · memories</p>
+            </a>
+            <a class="feature-card doc-card" href="./docs.html#safety">
+              <p class="card-kicker">SAFETY</p>
+              <h3 data-i18n="mod.safety.title">Guardrails and boundaries</h3>
+              <p data-i18n="mod.safety.body">
+                Risk classes, per-run approval, source locking between recorders and a device mutex
+                so nothing fights over the phone.
               </p>
-            </article>
-
-            <article class="feature-card">
-              <p class="card-kicker">THINK</p>
-              <h3 data-i18n="f5.title">Bring your own model</h3>
-              <p data-i18n="f5.body">
-                The Pi SDK drives the agent with thinking enabled. Pick any provider you have keys
-                for — OpenAI-compatible, DeepSeek or Anthropic — from a searchable model list.
-                Reasoning and tool steps fold into a “thinking &amp; actions” block per reply.
+              <p class="card-meta">read / interactive / high</p>
+            </a>
+            <a class="feature-card doc-card" href="./docs.html#quickstart">
+              <p class="card-kicker">START</p>
+              <h3 data-i18n="mod.start.title">Bring the bench up</h3>
+              <p data-i18n="mod.start.body">
+                Node.js 20+, adb on PATH and a Chromium browser. Clone, build, run and pick your
+                device.
               </p>
-              <p class="card-meta">~/.pi/auth.json · OPENMOB_*_API_KEY</p>
-            </article>
-
-            <article class="feature-card">
-              <p class="card-kicker">STAY LOCAL</p>
-              <h3 data-i18n="f6.title">No account, no cloud relay</h3>
-              <p data-i18n="f6.body">
-                The CLI serves the web app and agent API from localhost. Device traffic stays on
-                USB, keys stay on disk, and each conversation is persisted under ~/.openmob/sessions
-                so history can be rebuilt.
-              </p>
-              <p class="card-meta">127.0.0.1:4173 · SSE runs · local history</p>
-            </article>
+              <p class="card-meta">vp install · vp run build · openmob</p>
+            </a>
           </div>
         </div>
       </section>
 
-      <!-- LOOP -->
-      <section class="section section-tint" id="loop">
+      <section class="section section-tint" id="highlight">
         <div class="wrap loop-grid">
           <div class="section-head loop-head">
-            <p class="eyebrow" data-i18n="loop.eyebrow">How it works</p>
-            <h2 data-i18n="loop.title">One loop, five beats.</h2>
-            <p class="section-lede" data-i18n="loop.lede">
-              Each turn is a short, inspectable run over server-sent events. You always see what the
-              agent looked at, what it wants to do, and why.
+            <p class="eyebrow" data-i18n="highlight.eyebrow">Replay module</p>
+            <h2 data-i18n="highlight.title">Record once, replay on schedule.</h2>
+            <p class="section-lede" data-i18n="highlight.lede">
+              A memory is a sequence of actions with semantic anchors. Record it by hand or from an
+              agent run, then replay it for regression checks or unattended routines.
             </p>
-            <div class="cli-note">
-              <p class="card-kicker" data-i18n="loop.toolsKicker">THE TOOLSET</p>
-              <div class="chips">
-                <span class="chip">ui</span>
-                <span class="chip">screenshot</span>
-                <span class="chip">tap</span>
-                <span class="chip">swipe</span>
-                <span class="chip">type</span>
-                <span class="chip">key</span>
-                <span class="chip">app</span>
-                <span class="chip chip-strong">adbShell</span>
-              </div>
-              <p class="cli-copy" data-i18n="loop.toolsCopy">
-                Shell commands pass a safety classifier: read-only probes are cheap, input commands
-                are interactive, and anything with shell metacharacters is high risk.
-              </p>
+            <div class="hero-cta">
+              <a class="btn btn-solid btn-small" href="./docs.html#replay" data-i18n="highlight.cta"
+                >Read the Replay docs</a
+              >
             </div>
           </div>
 
@@ -392,50 +360,40 @@
             <li>
               <span class="beat-num">1</span>
               <div>
-                <h3 data-i18n="beat1.title">Connect</h3>
-                <p data-i18n="beat1.body">
-                  Plug in an Android phone with USB debugging on, pick it from the device list, and
-                  the H.264 stream starts in the browser.
+                <h3 data-i18n="highlight.b1.title">Two recording sources</h3>
+                <p data-i18n="highlight.b1.body">
+                  Operate the mirrored phone by hand, or start an agent recording in a conversation.
+                  One memory keeps one source; the other channel is locked while recording.
                 </p>
               </div>
             </li>
             <li>
               <span class="beat-num">2</span>
               <div>
-                <h3 data-i18n="beat2.title">Inspect</h3>
-                <p data-i18n="beat2.body">
-                  The agent reads the control tree, captures a screenshot or checks the foreground
-                  app and device state.
+                <h3 data-i18n="highlight.b2.title">Anchors that survive changes</h3>
+                <p data-i18n="highlight.b2.body">
+                  Each step locates its target by resource-id, text, content-desc, then relative
+                  bounds — and waits for the screen to settle before acting.
                 </p>
               </div>
             </li>
             <li>
               <span class="beat-num">3</span>
               <div>
-                <h3 data-i18n="beat3.title">Decide</h3>
-                <p data-i18n="beat3.body">
-                  The Pi agent thinks with reasoning enabled and proposes the next tool call, with a
-                  plain-language summary.
+                <h3 data-i18n="highlight.b3.title">Inspectable runs</h3>
+                <p data-i18n="highlight.b3.body">
+                  Live step progress with cancel, failure screenshots, retry from the failed step,
+                  and a 20-run history per memory.
                 </p>
               </div>
             </li>
             <li>
               <span class="beat-num">4</span>
               <div>
-                <h3 data-i18n="beat4.title">Approve</h3>
-                <p data-i18n="beat4.body">
-                  The risk classifier and approval policy decide whether the call runs immediately
-                  or waits for your yes or no.
-                </p>
-              </div>
-            </li>
-            <li>
-              <span class="beat-num">5</span>
-              <div>
-                <h3 data-i18n="beat5.title">Act &amp; record</h3>
-                <p data-i18n="beat5.body">
-                  The tool runs through adb, its result feeds back into the loop, and the whole
-                  session is saved locally for history.
+                <h3 data-i18n="highlight.b4.title">Scheduled and locked</h3>
+                <p data-i18n="highlight.b4.body">
+                  Run every N minutes, daily or weekly from the local sidecar — with a device mutex
+                  so recording, agent runs and replays never fight over one phone.
                 </p>
               </div>
             </li>
@@ -443,55 +401,6 @@
         </div>
       </section>
 
-      <!-- WHY -->
-      <section class="section why" id="why">
-        <div class="wrap why-grid">
-          <div class="why-lead">
-            <p class="eyebrow eyebrow-light" data-i18n="why.eyebrow">Why it matters</p>
-            <h2 data-i18n-html="why.title">
-              Automation that can touch reality needs a brake and a paper trail.
-            </h2>
-            <p class="why-statement" data-i18n="why.statement">
-              OpenMob turns the phone on your desk into an inspectable, automatable surface — one a
-              person stays in charge of.
-            </p>
-          </div>
-          <div class="why-points">
-            <div class="why-point">
-              <h3 data-i18n="why1.title">Test the phone people actually carry</h3>
-              <p data-i18n="why1.body">
-                Emulators miss OEM skins, real sensors and real network conditions. Mirroring a USB
-                device gives QA, support and accessibility audits the truth — in a browser tab.
-              </p>
-            </div>
-            <div class="why-point">
-              <h3 data-i18n="why2.title">Oversight is the feature</h3>
-              <p data-i18n="why2.body">
-                LLM-driven automation is powerful and fallible. Risk classes, per-run approval and
-                plain-language summaries keep a human in the loop exactly where consequences are
-                real.
-              </p>
-            </div>
-            <div class="why-point">
-              <h3 data-i18n="why3.title">Transparent by construction</h3>
-              <p data-i18n="why3.body">
-                Thinking deltas, tool steps and results stay attached to each reply instead of
-                hiding in a log file. You can audit how the agent reached its answer while it
-                happened.
-              </p>
-            </div>
-            <div class="why-point">
-              <h3 data-i18n="why4.title">Open, local, extensible</h3>
-              <p data-i18n="why4.body">
-                No accounts, no relay server, no vendor lock-in. The CLI speaks adb directly and the
-                Pi SDK leaves room for your own tools, prompts and models.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- INSTALL -->
       <section class="section" id="install">
         <div class="wrap install-grid">
           <div>
@@ -499,7 +408,7 @@
             <h2 data-i18n="install.title">One command to bring the bench up.</h2>
             <p class="section-lede" data-i18n="install.lede">
               You need Node.js 20+, adb on your PATH, a Chromium-based browser and an Android phone
-              with USB debugging enabled — or an Android emulator already visible in adb devices.
+              with USB debugging enabled — or an emulator already visible in adb devices.
             </p>
 
             <div class="terminal" role="group" aria-label="Install commands">
@@ -535,27 +444,25 @@ openmob</pre>
 
           <div class="cli-cards">
             <div class="cli-card">
+              <code>openmob</code>
+              <p data-i18n="install.cli1">
+                Starts the local sidecar (web app + agent API + scheduler) and opens the browser.
+              </p>
+            </div>
+            <div class="cli-card">
+              <code>openmob replay &lt;id&gt;</code>
+              <p data-i18n="install.cli2">Replay one memory now on the connected device.</p>
+            </div>
+            <div class="cli-card">
+              <code>openmob memories</code>
+              <p data-i18n="install.cli3">
+                List memories with source, steps, last result and next run.
+              </p>
+            </div>
+            <div class="cli-card">
               <code>openmob doctor</code>
-              <p data-i18n="install.doctor">
-                Reports Node, web build, Pi models, adb devices, port and update state.
-              </p>
-            </div>
-            <div class="cli-card">
-              <code>openmob update</code>
-              <p data-i18n="install.update">
-                Upgrades from git or your package manager, and warns when you fall behind upstream.
-              </p>
-            </div>
-            <div class="cli-card">
-              <code>openmob --port 4173 --host 127.0.0.1</code>
-              <p data-i18n="install.flags">
-                Pick a port or bind host. Serving also prints where the web app and agent API live.
-              </p>
-            </div>
-            <div class="cli-card">
-              <code>VITE_AGENT_MODEL=…</code>
-              <p data-i18n="install.model">
-                Set the default model at build time; the sidebar picker overrides it per browser.
+              <p data-i18n="install.cli4">
+                Check Node, web build, Pi models, adb devices, port and update state.
               </p>
             </div>
           </div>
@@ -592,6 +499,7 @@ openmob</pre>
             data-i18n="footer.issues"
             >Issues</a
           >
+          <a href="./docs.html" data-i18n="nav.docs">Docs</a>
           <a
             href="https://www.npmjs.com/package/@earendil-works/pi-coding-agent"
             target="_blank"
