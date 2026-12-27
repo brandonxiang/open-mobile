@@ -166,7 +166,7 @@ export function PhoneStage({
           type="warning"
           showIcon
           title={castError}
-          description="请确认手机已通过 USB 连接到运行服务的电脑，并在手机上允许 USB 调试授权。"
+          description="请确认手机已通过 USB 连接到运行服务的电脑，或已启动一台 adb 可见的模拟器；真机需在手机上允许 USB 调试授权。"
           closable
           onClose={onClearCastError}
         />
@@ -196,7 +196,7 @@ export function PhoneStage({
               <div className="cast-placeholder">
                 <MobileOutlined />
                 <strong>{phaseCopy[phase]}</strong>
-                <p>开启 USB 调试后点击连接，手机画面会直接填满这里。</p>
+                <p>开启 USB 调试（或启动模拟器）后点击连接，画面会直接填满这里。</p>
               </div>
             )}
           </div>

@@ -180,10 +180,12 @@ export function pickDeviceToConnect(
   const unauthorized = devices.find((device) => device.state === 'unauthorized');
   if (unauthorized) {
     throw new Error(
-      `设备 ${unauthorized.serial} 还没有授权 USB 调试。请在手机上确认“允许 USB 调试”后重试。`,
+      `设备 ${unauthorized.serial} 还没有授权 USB 调试。请在手机或模拟器上确认“允许 USB 调试”后重试。`,
     );
   }
-  throw new Error('没有检测到 Android 设备。请确认手机已通过 USB 连接并开启 USB 调试。');
+  throw new Error(
+    '没有检测到 Android 设备。请确认手机已通过 USB 连接并开启 USB 调试，或已启动一台模拟器。',
+  );
 }
 
 export async function startAndroidCast({
@@ -198,7 +200,7 @@ export async function startAndroidCast({
     throw new Error(support.reason ?? '当前浏览器环境不支持 Android 投屏。');
   }
 
-  onPhaseChange?.('selecting-device', '查找通过 USB 连接的 Android 设备');
+  onPhaseChange?.('selecting-device', '查找 Android 设备（USB 或模拟器）');
   const devices = await listDevices();
   const device = pickDeviceToConnect(devices, deviceSerial);
 

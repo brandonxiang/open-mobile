@@ -6,7 +6,7 @@
     <title>OpenMob — a real phone in the browser, an agent that asks first</title>
     <meta
       name="description"
-      content="OpenMob mirrors an Android phone over USB into the browser and lets an AI agent inspect, tap and type — locally, with approval gates on every risky action."
+      content="OpenMob mirrors an Android phone over USB or an Android emulator into the browser and lets an AI agent inspect, tap and type — locally, with approval gates on every risky action."
     />
     <meta name="theme-color" content="#f2f5f2" />
     <script>
@@ -28,7 +28,7 @@
     />
     <meta
       property="og:description"
-      content="USB screen mirroring with WebCodecs, plus a local AI agent with adb hands and human approval gates."
+      content="Screen mirroring for Android phones over USB and emulators, with WebCodecs, plus a local AI agent with adb hands and human approval gates."
     />
     <meta property="og:type" content="website" />
     <link rel="canonical" href="https://openmob.brandonxiang.top/" />
@@ -107,16 +107,18 @@
           <div class="hero-copy">
             <p class="eyebrow">
               <span class="dot" aria-hidden="true"></span>
-              <span data-i18n="hero.eyebrow">Local-first · Android over USB · AI agent</span>
+              <span data-i18n="hero.eyebrow"
+                >Local-first · Android over USB or emulator · AI agent</span
+              >
             </p>
             <h1 data-i18n-html="hero.title">
               A real phone in the browser.<br />
               <span class="hl">An agent that asks first.</span>
             </h1>
             <p class="lede" data-i18n="hero.lede">
-              OpenMob mirrors an Android device over USB into a WebCodecs canvas, then hands an AI
-              agent adb eyes and hands. Runs on your machine — and every risky move waits for your
-              approval.
+              OpenMob mirrors an Android device — a phone over USB or an emulator — into a WebCodecs
+              canvas, then hands an AI agent adb eyes and hands. Runs on your machine — and every
+              risky move waits for your approval.
             </p>
             <div class="hero-cta">
               <a class="btn btn-solid" href="#install" data-i18n="hero.ctaPrimary">Get started</a>
@@ -497,7 +499,7 @@
             <h2 data-i18n="install.title">One command to bring the bench up.</h2>
             <p class="section-lede" data-i18n="install.lede">
               You need Node.js 20+, adb on your PATH, a Chromium-based browser and an Android phone
-              with USB debugging enabled.
+              with USB debugging enabled — or an Android emulator already visible in adb devices.
             </p>
 
             <div class="terminal" role="group" aria-label="Install commands">

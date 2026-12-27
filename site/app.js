@@ -2,7 +2,7 @@ const translations = {
   en: {
     'meta.title': 'OpenMob — a real phone in the browser, an agent that asks first',
     'meta.description':
-      'OpenMob mirrors an Android phone over USB into the browser and lets an AI agent inspect, tap and type — locally, with approval gates on every risky action.',
+      'OpenMob mirrors an Android phone over USB or an Android emulator into the browser and lets an AI agent inspect, tap and type — locally, with approval gates on every risky action.',
     skip: 'Skip to content',
     'theme.toDark': 'Switch to dark mode',
     'theme.toLight': 'Switch to light mode',
@@ -10,11 +10,11 @@ const translations = {
     'nav.loop': 'How it works',
     'nav.why': 'Why it matters',
     'nav.install': 'Quick start',
-    'hero.eyebrow': 'Local-first · Android over USB · AI agent',
+    'hero.eyebrow': 'Local-first · Android over USB or emulator · AI agent',
     'hero.title':
       'A real phone in the browser.<br /><span class="hl">An agent that asks first.</span>',
     'hero.lede':
-      'OpenMob mirrors an Android device over USB into a WebCodecs canvas, then hands an AI agent adb eyes and hands. Runs on your machine — and every risky move waits for your approval.',
+      'OpenMob mirrors an Android device — a phone over USB or an emulator — into a WebCodecs canvas, then hands an AI agent adb eyes and hands. Runs on your machine — and every risky move waits for your approval.',
     'hero.ctaPrimary': 'Get started',
     'hero.ctaSecondary': 'Read the source',
     'hero.readout1dt': 'Stream',
@@ -54,10 +54,10 @@ const translations = {
     'features.eyebrow': 'Capabilities',
     'features.title': 'Mirror, inspect, act — with guardrails.',
     'features.lede':
-      'Six pieces working as one loop. Nothing is mocked: the browser decodes the real device stream and the agent calls real adb on real hardware.',
-    'f1.title': 'USB screen mirroring',
+      'Six pieces working as one loop. Nothing is mocked: the browser decodes the real device stream and the agent calls real adb on a phone or emulator.',
+    'f1.title': 'USB and emulator screen mirroring',
     'f1.body':
-      'The server bootstraps scrcpy through adb forward and streams H.264 to the page. WebCodecs decodes it, and pointer events travel back as touch gestures. No emulator, no vendor driver, no plugins.',
+      'The server bootstraps scrcpy through adb forward and streams H.264 to the page. WebCodecs decodes it, and pointer events travel back as touch gestures. Works with a USB phone or an emulator already visible to adb — no vendor driver, no plugins.',
     'f2.title': 'An agent that reads the screen',
     'f2.body':
       'Before choosing an action, the agent can dump the Android control tree, take a screenshot and check which app is in front. It works from the screen as it actually is, not from guesswork.',
@@ -83,7 +83,7 @@ const translations = {
       'Shell commands pass a safety classifier: read-only probes are cheap, input commands are interactive, and anything with shell metacharacters is high risk.',
     'beat1.title': 'Connect',
     'beat1.body':
-      'Plug in an Android phone with USB debugging on, pick it from the device list, and the H.264 stream starts in the browser.',
+      'Plug in an Android phone with USB debugging on — or start an emulator — pick it from the device list, and the H.264 stream starts in the browser.',
     'beat2.title': 'Inspect',
     'beat2.body':
       'The agent reads the control tree, captures a screenshot or checks the foreground app and device state.',
@@ -102,7 +102,7 @@ const translations = {
       'OpenMob turns the phone on your desk into an inspectable, automatable surface — one a person stays in charge of.',
     'why1.title': 'Test the phone people actually carry',
     'why1.body':
-      'Emulators miss OEM skins, real sensors and real network conditions. Mirroring a USB device gives QA, support and accessibility audits the truth — in a browser tab.',
+      'Emulators miss OEM skins, real sensors and real network conditions. Mirroring a USB device gives QA, support and accessibility audits the truth — in a browser tab. When an AVD is the right target, it works the same way.',
     'why2.title': 'Oversight is the feature',
     'why2.body':
       'LLM-driven automation is powerful and fallible. Risk classes, per-run approval and plain-language summaries keep a human in the loop exactly where consequences are real.',
@@ -115,7 +115,7 @@ const translations = {
     'install.eyebrow': 'Quick start',
     'install.title': 'One command to bring the bench up.',
     'install.lede':
-      'You need Node.js 20+, adb on your PATH, a Chromium-based browser and an Android phone with USB debugging enabled.',
+      'You need Node.js 20+, adb on your PATH, a Chromium-based browser and an Android phone with USB debugging enabled — or an Android emulator already visible in adb devices.',
     'install.copy': 'Copy',
     'install.copied': 'Copied',
     'install.note':
@@ -127,14 +127,14 @@ const translations = {
       'Pick a port or bind host. Serving also prints where the web app and agent API live.',
     'install.model':
       'Set the default model at build time; the sidebar picker overrides it per browser.',
-    'footer.tagline': 'Mirror a real Android device. Keep the agent on a leash.',
+    'footer.tagline': 'Mirror a real Android device or emulator. Keep the agent on a leash.',
     'footer.readme': 'README',
     'footer.issues': 'Issues',
   },
   zh: {
     'meta.title': 'OpenMob — 把真机放进浏览器，让 AI 动手前先问你',
     'meta.description':
-      'OpenMob 通过 USB 把 Android 手机投屏到浏览器，并让 AI Agent 在本地读屏、点击、输入；高风险操作必须先经过你的确认。',
+      'OpenMob 通过 USB 或 Android 模拟器把手机投屏到浏览器，并让 AI Agent 在本地读屏、点击、输入；高风险操作必须先经过你的确认。',
     skip: '跳到正文',
     'theme.toDark': '切换到暗黑模式',
     'theme.toLight': '切换到浅色模式',
@@ -142,10 +142,10 @@ const translations = {
     'nav.loop': '工作方式',
     'nav.why': '价值',
     'nav.install': '快速开始',
-    'hero.eyebrow': '本地优先 · USB 连接 Android · AI Agent',
+    'hero.eyebrow': '本地优先 · USB 真机或模拟器 · AI Agent',
     'hero.title': '把真机放进浏览器，<br /><span class="hl">让 AI 动手前先问你。</span>',
     'hero.lede':
-      'OpenMob 通过 USB 把 Android 屏幕投到 WebCodecs 画布，再给 AI Agent 一副 adb 的眼睛和双手。全部跑在你的电脑上，每一个有风险的动作都会停下来等你确认。',
+      'OpenMob 把 Android 设备——USB 真机或模拟器——投到 WebCodecs 画布，再给 AI Agent 一副 adb 的眼睛和双手。全部跑在你的电脑上，每一个有风险的动作都会停下来等你确认。',
     'hero.ctaPrimary': '开始使用',
     'hero.ctaSecondary': '查看源码',
     'hero.readout1dt': '视频流',
@@ -185,10 +185,10 @@ const translations = {
     'features.eyebrow': '功能',
     'features.title': '投屏、读屏、动手，全程有护栏。',
     'features.lede':
-      '六块能力组成一个闭环。没有模拟数据：浏览器解码的是真实设备画面，Agent 调用的是真机上的 adb。',
-    'f1.title': 'USB 屏幕镜像',
+      '六块能力组成一个闭环。没有模拟数据：浏览器解码的是真实设备画面，Agent 调用的是真机或模拟器上的 adb。',
+    'f1.title': 'USB 与模拟器屏幕镜像',
     'f1.body':
-      '服务端通过 adb forward 启动 scrcpy，把 H.264 流推给页面，浏览器用 WebCodecs 解码，鼠标与键盘事件再作为触摸、按键回传。不需要模拟器、厂商驱动或插件。',
+      '服务端通过 adb forward 启动 scrcpy，把 H.264 流推给页面，浏览器用 WebCodecs 解码，鼠标与键盘事件再作为触摸、按键回传。USB 真机和 adb 可见的模拟器都能用，不需要厂商驱动或插件。',
     'f2.title': '会读屏的 Agent',
     'f2.body':
       '动手之前，Agent 可以导出 Android 控件树、截一张屏、确认当前前台应用，依据屏幕真实状态而不是猜测来决定下一步。',
@@ -214,7 +214,7 @@ const translations = {
       'Shell 命令会经过安全分类器：只读探测放行，输入类命令算交互，带 shell 元字符的一律按高风险处理。',
     'beat1.title': '连接',
     'beat1.body':
-      '插上开启 USB 调试的 Android 手机，在设备列表里选中它，H.264 画面就开始在浏览器里播放。',
+      '插上开启 USB 调试的 Android 手机，或启动一台模拟器，在设备列表里选中它，H.264 画面就开始在浏览器里播放。',
     'beat2.title': '观察',
     'beat2.body': 'Agent 读取控件树、截图，或查询前台应用与设备状态。',
     'beat3.title': '思考',
@@ -229,7 +229,7 @@ const translations = {
       'OpenMob 把桌上的手机变成一块可观察、可自动化的操作面——而且始终由人来掌握方向盘。',
     'why1.title': '面向用户真正拿在手里的手机',
     'why1.body':
-      '模拟器复现不了厂商定制系统、真实传感器和真实网络环境。通过 USB 镜像真机，测试、客服排障和无障碍审查都能在浏览器标签页里看到事实。',
+      '模拟器复现不了厂商定制系统、真实传感器和真实网络环境。通过 USB 镜像真机，测试、客服排障和无障碍审查都能在浏览器标签页里看到事实。如果目标是模拟器，同样可以直接连接。',
     'why2.title': '监督本身就是功能',
     'why2.body':
       '大模型驱动的自动化很强，也会犯错。风险分级、逐步审批和通俗摘要，把人的判断放在真正会产生后果的地方。',
@@ -242,7 +242,7 @@ const translations = {
     'install.eyebrow': '快速开始',
     'install.title': '一条命令，把工作台搭起来。',
     'install.lede':
-      '需要 Node.js 20+、PATH 中的 adb、Chromium 内核浏览器，以及一台开启 USB 调试的 Android 手机。',
+      '需要 Node.js 20+、PATH 中的 adb、Chromium 内核浏览器，以及一台开启 USB 调试的 Android 手机；或者一台已出现在 adb devices 里的 Android 模拟器。',
     'install.copy': '复制',
     'install.copied': '已复制',
     'install.note':
@@ -251,7 +251,7 @@ const translations = {
     'install.update': '从 git 或包管理器升级，落后上游时给出提醒。',
     'install.flags': '自定义端口和监听地址；启动后同时打印网页与 Agent API 的地址。',
     'install.model': '构建时设置默认模型；侧边栏选择器可按浏览器覆盖。',
-    'footer.tagline': '镜像一台真实的 Android 设备，也给 Agent 系上牵引绳。',
+    'footer.tagline': '镜像一台真实的 Android 设备或模拟器，也给 Agent 系上牵引绳。',
     'footer.readme': 'README',
     'footer.issues': '问题反馈',
   },

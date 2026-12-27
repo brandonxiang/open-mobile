@@ -2,14 +2,31 @@
 
 [Website](https://openmob.brandonxiang.top/) · [npm](https://www.npmjs.com/package/openmob)
 
-Cast an Android phone over USB into the browser, then let an AI agent operate it with your approval. A local Node sidecar drives `adb` and `scrcpy`, streams H.264 to the page over WebCodecs, and runs the agent loop with the Pi SDK.
+Cast an Android phone over USB — or an Android emulator (AVD) — into the browser, then let an AI agent operate it with your approval. A local Node sidecar drives `adb` and `scrcpy`, streams H.264 to the page over WebCodecs, and runs the agent loop with the Pi SDK.
 
 ## Requirements
 
-- Android phone with USB debugging enabled, connected to the machine running the server
-- `adb` (Android platform-tools) on `PATH`
+- Android phone with USB debugging enabled, connected to the machine running the server, **or** an Android emulator visible in `adb devices`
+- `adb` (Android platform-tools) on `PATH` (or set `ADB_PATH`)
 - Chromium-based browser (WebCodecs)
 - Node.js 20+
+
+### Android emulator
+
+OpenMob only talks to devices through `adb`, so an emulator works the same way as a phone — no extra configuration. Start your AVD, confirm it shows up, then pick it in the top bar:
+
+```bash
+~/Library/Android/sdk/emulator/emulator -avd <name> &
+adb devices -l            # emulator-5554   device ...
+openmob                   # select emulator-5554, then Connect Android
+```
+
+Notes:
+
+- Needs Android 5.0+ (API 21+), the same requirement as the bundled scrcpy server.
+- Unauthorized emulators behave like phones: confirm the debugging prompt inside the emulator.
+- Software-rendered AVDs use Android's software H.264 encoder and look lower-resolution/slower; enable GPU acceleration in the AVD for smoother video.
+- No AVD yet? Create one with `sdkmanager --install "system-images;android-35;google_apis;arm64-v8a"` and `avdmanager create avd -n openmob_test -k "system-images;android-35;google_apis;arm64-v8a"`.
 
 ## Install
 

@@ -55,7 +55,7 @@ const initialMessages: ReviewMessage[] = [
     key: 'intro',
     role: 'ai',
     content:
-      '先连接一台开启 USB 调试的 Android 手机。右侧会把真实屏幕投到浏览器 canvas；我用 adb 操作手机时会先思考、过程中只显示折叠的操作块，最后只把答复留在对话里。',
+      '先连接一台开启 USB 调试的 Android 手机，或启动一台 Android 模拟器。右侧会把真实屏幕投到浏览器 canvas；我用 adb 操作设备时会先思考、过程中只显示折叠的操作块，最后只把答复留在对话里。',
   },
 ];
 

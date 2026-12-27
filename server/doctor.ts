@@ -130,7 +130,7 @@ export async function checkAdb(listDevices: () => Promise<AdbDevice[]>): Promise
       name: 'ADB',
       status: 'warn',
       detail: 'adb 可用，但没有连接 Android 设备',
-      hint: '用 USB 连接手机并开启 USB 调试',
+      hint: '用 USB 连接手机并开启 USB 调试，或启动一台 Android 模拟器',
     };
   } catch (error) {
     return {
