@@ -4,6 +4,7 @@ import type {
   AgentRunStatus,
   AgentToolCallInfo,
 } from './types';
+import { translate } from '@/i18n';
 
 export type AgentProviderEvent =
   | { type: 'thinking-delta'; content: string }
@@ -170,7 +171,10 @@ function applyToAssistant(
   }
   if (event.type === 'error') {
     const prefix = message.text ? `${message.text}\n\n` : '';
-    return { ...message, text: `${prefix}AI 请求失败：${event.error}` };
+    return {
+      ...message,
+      text: `${prefix}${translate('agent.requestFailed', { error: event.error })}`,
+    };
   }
   if (event.type === 'tool-start') {
     const exists = message.tools.some((tool) => tool.id === event.toolCall.id);

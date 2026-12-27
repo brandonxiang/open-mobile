@@ -2,6 +2,7 @@ import { HistoryOutlined } from '@ant-design/icons';
 import { Tooltip } from 'antd';
 import type { Memory } from '../../../server/memory/memory-model';
 import type { ReplayRunResult } from '../../../server/memory/replay-history';
+import { useI18n, type TranslateFn } from '@/i18n';
 import { formatTimestamp } from '@/services/memoryFormat';
 
 export interface MemoryListItem {
@@ -16,21 +17,23 @@ export interface MemoryListProps {
   collapsed?: boolean;
 }
 
-export function sourceLabel(source: Memory['source']) {
-  return source === 'manual' ? '手动录制' : 'Agent 录制';
+export function sourceLabel(source: Memory['source'], t: TranslateFn) {
+  return source === 'manual' ? t('memory.source.manual') : t('memory.source.agent');
 }
 
-export function runStatusLabel(lastRun: ReplayRunResult | undefined) {
-  if (!lastRun) return '未运行';
-  if (lastRun.status === 'ok') return '上次成功';
-  if (lastRun.status === 'cancelled') return '上次已取消';
-  return '上次失败';
+export function runStatusLabel(lastRun: ReplayRunResult | undefined, t: TranslateFn) {
+  if (!lastRun) return t('memory.status.never');
+  if (lastRun.status === 'ok') return t('memory.status.ok');
+  if (lastRun.status === 'cancelled') return t('memory.status.cancelled');
+  return t('memory.status.failed');
 }
 
 export function MemoryList({ items, activeId, onSelect, collapsed = false }: MemoryListProps) {
+  const { t } = useI18n();
+
   if (collapsed) {
     return (
-      <div className="memory-list is-collapsed" aria-label="记忆列表">
+      <div className="memory-list is-collapsed" aria-label={t('memory.listAria')}>
         {items.map(({ memory }) => (
           <Tooltip key={memory.id} title={memory.name} placement="right">
             <button
@@ -48,15 +51,11 @@ export function MemoryList({ items, activeId, onSelect, collapsed = false }: Mem
   }
 
   if (items.length === 0) {
-    return (
-      <p className="memory-empty">
-        还没有记忆。在右侧手机画面点「开始录制」，或在对话里开始 Agent 录制。
-      </p>
-    );
+    return <p className="memory-empty">{t('memory.emptyList')}</p>;
   }
 
   return (
-    <ul className="memory-list" aria-label="记忆列表">
+    <ul className="memory-list" aria-label={t('memory.listAria')}>
       {items.map(({ memory, lastRun }) => (
         <li key={memory.id}>
           <button
@@ -68,9 +67,9 @@ export function MemoryList({ items, activeId, onSelect, collapsed = false }: Mem
             <span className="memory-item-title">{memory.name}</span>
             <span className="memory-item-meta">
               <span className={`memory-source-badge is-${memory.source}`}>
-                {sourceLabel(memory.source)}
+                {sourceLabel(memory.source, t)}
               </span>
-              <span>{memory.steps.length} 步</span>
+              <span>{t('memory.stepsCount', { count: memory.steps.length })}</span>
             </span>
             <span className="memory-item-meta">
               <span
@@ -84,10 +83,12 @@ export function MemoryList({ items, activeId, onSelect, collapsed = false }: Mem
                     : ''
                 }`}
               >
-                {runStatusLabel(lastRun)}
+                {runStatusLabel(lastRun, t)}
               </span>
               <span>
-                {memory.nextRunAt ? `下次 ${formatTimestamp(memory.nextRunAt)}` : '未调度'}
+                {memory.nextRunAt
+                  ? t('memory.nextRun', { time: formatTimestamp(memory.nextRunAt) })
+                  : t('memory.unscheduled')}
               </span>
             </span>
           </button>

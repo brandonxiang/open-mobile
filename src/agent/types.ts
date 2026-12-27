@@ -11,12 +11,6 @@ export type ApprovalMode = 'always-ask' | 'auto-safe' | 'full-approve';
 
 export const APPROVAL_MODES: ApprovalMode[] = ['always-ask', 'auto-safe', 'full-approve'];
 
-export const APPROVAL_MODE_LABELS: Record<ApprovalMode, string> = {
-  'always-ask': '每次都确认（只读操作除外）',
-  'auto-safe': '仅高风险操作确认（默认）',
-  'full-approve': '全部自动执行',
-};
-
 export type ToolRisk = 'read' | 'interactive' | 'high';
 
 export interface AgentToolCallInfo {

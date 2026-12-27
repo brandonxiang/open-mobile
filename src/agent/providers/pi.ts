@@ -1,6 +1,7 @@
 import type { AgentApprovalRequest, AgentChatMessage, ToolRisk } from '../types';
 import type { AgentProvider, AgentProviderEvent } from '../runtime';
 import type { AgentProviderConfig } from './config';
+import { translate } from '@/i18n';
 
 /**
  * Browser side of the Pi agent engine.
@@ -30,8 +31,9 @@ type ServerEvent =
   | { type: 'done' }
   | { type: 'error'; error: string };
 
-const SERVICE_UNAVAILABLE =
-  '没有检测到本地 AI 服务（/api/agent/run）。请在本地运行 `vp dev` 或 `vp node server/cli.ts` 后再试。';
+function serviceUnavailable() {
+  return translate('pi.serviceUnavailable');
+}
 
 export function createPiAgentProvider(
   config: AgentProviderConfig,
@@ -56,13 +58,17 @@ export function createPiAgentProvider(
         });
       } catch {
         if (signal.aborted) return;
-        yield textEvent(SERVICE_UNAVAILABLE);
+        yield textEvent(serviceUnavailable());
         return;
       }
 
       if (!response.ok || !response.body) {
         const detail = await response.text().catch(() => '');
-        yield textEvent(detail ? `AI 服务返回错误：${detail.slice(0, 200)}` : SERVICE_UNAVAILABLE);
+        yield textEvent(
+          detail
+            ? translate('pi.serviceError', { detail: detail.slice(0, 200) })
+            : serviceUnavailable(),
+        );
         return;
       }
 
@@ -137,7 +143,7 @@ export function createPiAgentProvider(
       } catch (error) {
         if (signal.aborted) return;
         const message = error instanceof Error ? error.message : String(error);
-        yield textEvent(`AI 连接中断：${message}`);
+        yield textEvent(translate('pi.connectionLost', { message }));
       } finally {
         void reader.cancel().catch(() => undefined);
       }

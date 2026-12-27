@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom';
+import { setLocale } from '@/i18n';
 
 // Server-side suites run in the `node` environment: skip the DOM shims there.
 if (typeof window !== 'undefined' && !window.matchMedia) {
@@ -41,3 +42,6 @@ if (!globalThis.IntersectionObserver) {
   globalThis.IntersectionObserver =
     MockIntersectionObserver as unknown as typeof IntersectionObserver;
 }
+
+// Tests assert the original Chinese UI copy unless they switch locales explicitly.
+setLocale('zh', { persist: false });

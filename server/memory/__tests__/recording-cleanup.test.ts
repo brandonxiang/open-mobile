@@ -69,8 +69,8 @@ describe('detectRiskSteps', () => {
     ];
     const hints = detectRiskSteps(steps);
     expect(hints).toEqual([
-      { stepIndex: 0, stepId: 's1', label: '支付', text: '立即支付' },
-      { stepIndex: 2, stepId: 's3', label: '发送验证码', text: '发送验证码' },
+      { stepIndex: 0, stepId: 's1', key: 'pay', label: '支付', text: '立即支付' },
+      { stepIndex: 2, stepId: 's3', key: 'code', label: '发送验证码', text: '发送验证码' },
     ]);
   });
 

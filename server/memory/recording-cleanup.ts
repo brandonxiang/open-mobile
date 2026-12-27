@@ -2,12 +2,14 @@ import type { MemoryAction, MemoryStep } from './memory-model';
 
 const SWIPE_DUP_TOLERANCE_PX = 8;
 
-const RISKY_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
-  { pattern: /支付|付款|买单|收银台/, label: '支付' },
-  { pattern: /下单|提交订单|确认订单|立即购买|购买/, label: '下单/购买' },
-  { pattern: /转账|提现|充值/, label: '资金操作' },
-  { pattern: /删除|注销|退出登录|解绑/, label: '删除/注销' },
-  { pattern: /发送验证码|获取验证码/, label: '发送验证码' },
+export type RiskKey = 'pay' | 'order' | 'money' | 'delete' | 'code';
+
+const RISKY_PATTERNS: Array<{ pattern: RegExp; label: string; key: RiskKey }> = [
+  { pattern: /支付|付款|买单|收银台/, label: '支付', key: 'pay' },
+  { pattern: /下单|提交订单|确认订单|立即购买|购买/, label: '下单/购买', key: 'order' },
+  { pattern: /转账|提现|充值/, label: '资金操作', key: 'money' },
+  { pattern: /删除|注销|退出登录|解绑/, label: '删除/注销', key: 'delete' },
+  { pattern: /发送验证码|获取验证码/, label: '发送验证码', key: 'code' },
 ];
 
 function isGesture(step: MemoryStep): boolean {
@@ -52,6 +54,7 @@ function close(left: number, right: number): boolean {
 export interface RiskHint {
   stepIndex: number;
   stepId: string;
+  key: RiskKey;
   label: string;
   text: string;
 }
@@ -65,7 +68,13 @@ export function detectRiskSteps(steps: MemoryStep[]): RiskHint[] {
     if (!label) return;
     const matched = RISKY_PATTERNS.find((item) => item.pattern.test(label));
     if (!matched) return;
-    hints.push({ stepIndex, stepId: step.id, label: matched.label, text: label });
+    hints.push({
+      stepIndex,
+      stepId: step.id,
+      key: matched.key,
+      label: matched.label,
+      text: label,
+    });
   });
   return hints;
 }

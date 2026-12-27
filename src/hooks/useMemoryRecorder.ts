@@ -19,6 +19,7 @@ import {
   type DeviceUiSnapshot,
 } from '@/services/memoryApi';
 import { cleanRecordedSteps } from '../../server/memory/recording-cleanup';
+import { translate } from '@/i18n';
 
 export type RecordedPointerType = 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel';
 
@@ -60,7 +61,9 @@ const IDLE_STATUS: RecorderStatus = { active: false, busy: false, stepCount: 0 }
 
 function defaultMemoryName(now = new Date()) {
   const pad = (value: number) => String(value).padStart(2, '0');
-  return `手动录制 ${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  return translate('recorder.defaultName', {
+    time: `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`,
+  });
 }
 
 function errorMessage(error: unknown) {
@@ -141,7 +144,7 @@ export function useMemoryRecorder(options: UseMemoryRecorderOptions) {
     if (activeRef.current) return;
     const serial = optionsRef.current.getSerial();
     if (!serial) {
-      reportError('请先连接 Android 设备再开始录制');
+      reportError(translate('recorder.needDevice'));
       return;
     }
     setStatus((current) => ({ ...current, busy: true, lastSaved: undefined }));
@@ -149,7 +152,7 @@ export function useMemoryRecorder(options: UseMemoryRecorderOptions) {
       const snapshot = await fetchDeviceUi(serial);
       const screen = snapshot.screen ?? optionsRef.current.getVideoSize();
       if (!screen) {
-        throw new Error('无法获取设备屏幕尺寸，录制已取消');
+        throw new Error(translate('recorder.noScreen'));
       }
       const memory = await createMemoryApi({
         name: defaultMemoryName(),
