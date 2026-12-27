@@ -1,9 +1,15 @@
 import { Type } from '@sinclair/typebox';
 import { defineTool } from '@earendil-works/pi-coding-agent';
-import { escapeShellArg, type AdbClient } from './adb';
-import { launchAndroidApp, listInstalledPackages, type ShellRunner } from './app-launcher';
-import { readForegroundApp } from './device-context';
-import { extractUiXml, formatUiNodes, nodeCenter, parseUiDump, type UiNode } from './ui-tree';
+import { escapeShellArg, type AdbClient } from '../device/adb';
+import { launchAndroidApp, listInstalledPackages, type ShellRunner } from '../device/app-launcher';
+import { readForegroundApp } from '../device/device-context';
+import {
+  extractUiXml,
+  formatUiNodes,
+  nodeCenter,
+  parseUiDump,
+  type UiNode,
+} from '../device/ui-tree';
 
 export type ToolRisk = 'read' | 'interactive' | 'high';
 

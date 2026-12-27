@@ -60,7 +60,7 @@ import {
   listMemories,
   listMemoryRuns,
 } from '@/services/memoryApi';
-import type { Memory } from '../server/memory-model';
+import type { Memory } from '../server/memory/memory-model';
 import './styles/App.scss';
 
 // ---- 常量 ----

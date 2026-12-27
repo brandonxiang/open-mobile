@@ -11,7 +11,7 @@ import {
   type Memory,
   type MemoryAnchor,
 } from '../memory-model';
-import type { UiNode } from '../ui-tree';
+import type { UiNode } from '../../device/ui-tree';
 
 const SCREEN = { width: 1080, height: 2400 };
 

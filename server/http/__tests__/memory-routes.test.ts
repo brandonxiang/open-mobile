@@ -4,12 +4,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import type { AdbClient } from '../adb';
-import { acquireDeviceLock, resetDeviceLocksForTests } from '../device-lock';
-import type { Memory } from '../memory-model';
+import type { AdbClient } from '../../device/adb';
+import { acquireDeviceLock, resetDeviceLocksForTests } from '../../device/device-lock';
+import type { Memory } from '../../memory/memory-model';
 import { handleMemoryRequest, isMemoryPath, type MemoryRoutesDeps } from '../memory-routes';
-import type { ReplayRunResult } from '../replay-history';
-import { resetReplayRunsForTests } from '../replay-runs';
+import type { ReplayRunResult } from '../../memory/replay-history';
+import { resetReplayRunsForTests } from '../../memory/replay-runs';
 
 let tmpDir: string;
 let previousDir: string | undefined;

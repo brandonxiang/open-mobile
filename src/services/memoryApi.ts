@@ -1,8 +1,13 @@
-import type { Memory, MemorySource, MemoryStepInput, ScreenSize } from '../../server/memory-model';
-import type { MemorySchedule } from '../../server/schedule';
-import type { ReplayRunResult } from '../../server/replay-history';
-import type { ReplayRunSnapshot } from '../../server/replay-runs';
-import type { UiNode } from '../../server/ui-tree';
+import type {
+  Memory,
+  MemorySource,
+  MemoryStepInput,
+  ScreenSize,
+} from '../../server/memory/memory-model';
+import type { MemorySchedule } from '../../server/memory/schedule';
+import type { ReplayRunResult } from '../../server/memory/replay-history';
+import type { ReplayRunSnapshot } from '../../server/memory/replay-runs';
+import type { UiNode } from '../../server/device/ui-tree';
 
 export interface DeviceUiSnapshot {
   nodes: UiNode[];

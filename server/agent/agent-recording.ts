@@ -1,4 +1,4 @@
-import { readScreenSize } from './device-context';
+import { readScreenSize } from '../device/device-context';
 import {
   anchorFromPoint,
   describeAction,
@@ -8,17 +8,17 @@ import {
   type MemoryPoint,
   type MemoryStepInput,
   type ScreenSize,
-} from './memory-model';
+} from '../memory/memory-model';
 import {
   createMemory,
   deleteMemory,
   readMemory,
   updateMemorySteps,
   writeMemory,
-} from './memory-store';
+} from '../memory/memory-store';
 import type { ToolExecutionRecord } from './phone-tools';
-import { cleanRecordedSteps } from './recording-cleanup';
-import { nodeCenter } from './ui-tree';
+import { cleanRecordedSteps } from '../memory/recording-cleanup';
+import { nodeCenter } from '../device/ui-tree';
 
 /** A recording is bound to one conversation and one run; it never spans turns. */
 interface ActiveRecording {

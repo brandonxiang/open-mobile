@@ -2,7 +2,7 @@ import http from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { createAgentMiddleware } from './routes';
-import { createScheduler } from './scheduler';
+import { createScheduler } from '../memory/scheduler';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

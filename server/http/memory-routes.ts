@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createAdbClient, type AdbClient } from './adb';
-import { resolveDeviceSerial } from './device-context';
-import { acquireDeviceLock, formatDeviceBusyError, releaseDeviceLock } from './device-lock';
-import type { MemoryStepInput, ScreenSize } from './memory-model';
+import { createAdbClient, type AdbClient } from '../device/adb';
+import { resolveDeviceSerial } from '../device/device-context';
+import { acquireDeviceLock, formatDeviceBusyError, releaseDeviceLock } from '../device/device-lock';
+import type { MemoryStepInput, ScreenSize } from '../memory/memory-model';
 import {
   createMemory,
   deleteMemory,
@@ -14,11 +14,11 @@ import {
   replaceMemorySteps,
   updateMemorySchedule,
   updateMemorySteps,
-} from './memory-store';
-import { normalizeSchedule } from './schedule';
-import { replayMemoryById } from './replay-engine';
-import { listReplayRuns } from './replay-history';
-import { cancelReplayRun, getReplayRunSnapshot, startReplayRun } from './replay-runs';
+} from '../memory/memory-store';
+import { normalizeSchedule } from '../memory/schedule';
+import { replayMemoryById } from '../memory/replay-engine';
+import { listReplayRuns } from '../memory/replay-history';
+import { cancelReplayRun, getReplayRunSnapshot, startReplayRun } from '../memory/replay-runs';
 
 export const MEMORY_API_PREFIX = '/api/memories';
 const MAX_BODY_BYTES = 1024 * 1024;

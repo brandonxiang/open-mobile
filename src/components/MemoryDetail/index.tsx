@@ -18,11 +18,15 @@ import {
   Switch,
   Tooltip,
 } from 'antd';
-import type { Memory, MemoryStep } from '../../../server/memory-model';
-import type { ReplayRunResult } from '../../../server/replay-history';
-import { detectRiskSteps } from '../../../server/recording-cleanup';
-import { formatSchedule, type MemorySchedule, type ScheduleRule } from '../../../server/schedule';
-import type { ReplayRunSnapshot } from '../../../server/replay-runs';
+import type { Memory, MemoryStep } from '../../../server/memory/memory-model';
+import type { ReplayRunResult } from '../../../server/memory/replay-history';
+import { detectRiskSteps } from '../../../server/memory/recording-cleanup';
+import {
+  formatSchedule,
+  type MemorySchedule,
+  type ScheduleRule,
+} from '../../../server/memory/schedule';
+import type { ReplayRunSnapshot } from '../../../server/memory/replay-runs';
 import {
   cancelMemoryRun,
   deleteMemory as deleteMemoryApi,

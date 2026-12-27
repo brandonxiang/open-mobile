@@ -7,17 +7,17 @@ import {
   startAgentRun,
   type AgentRunRequest,
   type AgentRunEvent,
-} from './agent-runs';
+} from '../agent/agent-runs';
 import {
   discardAgentRecording,
   getAgentRecordingStatus,
   startAgentRecording,
   stopAgentRecording,
-} from './agent-recording';
+} from '../agent/agent-recording';
 import { DEVICE_API_PREFIX, handleDeviceRequest } from './device-routes';
 import { handleMemoryRequest, isMemoryPath } from './memory-routes';
-import { readConversationHistory } from './agent-history';
-import { listAvailableModels, loadPromptTemplates, resolveProjectRoot } from './pi-runtime';
+import { readConversationHistory } from '../agent/agent-history';
+import { listAvailableModels, loadPromptTemplates, resolveProjectRoot } from '../agent/pi-runtime';
 
 const API_PREFIX = '/api/agent/';
 const MAX_BODY_BYTES = 8 * 1024 * 1024;

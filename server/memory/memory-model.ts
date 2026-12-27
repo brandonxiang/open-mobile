@@ -1,4 +1,4 @@
-import type { UiBounds, UiNode } from './ui-tree';
+import type { UiBounds, UiNode } from '../device/ui-tree';
 import type { MemorySchedule } from './schedule';
 
 export interface ScreenSize {

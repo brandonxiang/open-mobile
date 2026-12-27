@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
-import { createOpenMobServer } from '../http-server';
+import { createOpenMobServer } from '../server';
 
 const server = createOpenMobServer({ distDir: makeDistFixture() });
 let baseUrl = '';

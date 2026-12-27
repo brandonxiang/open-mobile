@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createAdbClient, type AdbClient, type AdbDevice } from './adb';
-import { startScrcpySession, type ScrcpySession, type StartScrcpySessionOptions } from './scrcpy';
-import { readUiState } from './ui-state';
+import { createAdbClient, type AdbClient, type AdbDevice } from '../device/adb';
+import {
+  startScrcpySession,
+  type ScrcpySession,
+  type StartScrcpySessionOptions,
+} from '../device/scrcpy';
+import { readUiState } from '../device/ui-state';
 
 export const DEVICE_API_PREFIX = '/api/device/';
 const MAX_BODY_BYTES = 1024 * 1024;

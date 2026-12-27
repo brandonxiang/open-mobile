@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vite-plus/test';
-import type { AdbDevice } from '../adb';
+import type { AdbDevice } from '../../device/adb';
 import { checkAdb } from '../doctor';
 
 describe('checkAdb', () => {

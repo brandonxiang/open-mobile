@@ -1,6 +1,6 @@
 import type { AdbClient } from './adb';
 import { readForegroundApp, readScreenSize } from './device-context';
-import type { ScreenSize } from './memory-model';
+import type { ScreenSize } from '../memory/memory-model';
 import { extractUiXml, parseUiDump, type UiNode } from './ui-tree';
 
 export interface DeviceUiState {

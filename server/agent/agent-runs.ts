@@ -6,15 +6,19 @@ import {
   getAgentDir,
 } from '@earendil-works/pi-coding-agent';
 import type { AgentSession } from '@earendil-works/pi-coding-agent';
-import { createAdbClient, type AdbClient } from './adb';
+import { createAdbClient, type AdbClient } from '../device/adb';
 import { deleteConversationSession, openConversationSession } from './agent-history';
-import { collectDeviceContext, formatDeviceContext, resolveDeviceSerial } from './device-context';
+import {
+  collectDeviceContext,
+  formatDeviceContext,
+  resolveDeviceSerial,
+} from '../device/device-context';
 import {
   bindAgentRecordingRun,
   finishAgentRecordingForRun,
   recordAgentToolExecution,
 } from './agent-recording';
-import { acquireDeviceLock, formatDeviceBusyError, releaseDeviceLock } from './device-lock';
+import { acquireDeviceLock, formatDeviceBusyError, releaseDeviceLock } from '../device/device-lock';
 import {
   createPhoneTools,
   type PhoneToolContext,

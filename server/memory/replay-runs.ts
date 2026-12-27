@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { AdbClient } from './adb';
+import type { AdbClient } from '../device/adb';
 import type { Memory } from './memory-model';
 import { replayMemory } from './replay-engine';
-import { acquireDeviceLock, formatDeviceBusyError, releaseDeviceLock } from './device-lock';
+import { acquireDeviceLock, formatDeviceBusyError, releaseDeviceLock } from '../device/device-lock';
 import { appendReplayRun, type ReplayRunResult, type ReplayStepResult } from './replay-history';
 
 export type LiveRunStatus = 'running' | 'ok' | 'failed' | 'cancelled';

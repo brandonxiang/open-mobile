@@ -1,9 +1,9 @@
 // @vitest-environment node
 import http from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import type { AdbClient } from '../adb';
+import type { AdbClient } from '../../device/adb';
 import { createDeviceRoutes } from '../device-routes';
-import type { ScrcpySession } from '../scrcpy';
+import type { ScrcpySession } from '../../device/scrcpy';
 
 const FRAME = { metadata: 1, video: 2, log: 3, error: 4, phase: 5 } as const;
 

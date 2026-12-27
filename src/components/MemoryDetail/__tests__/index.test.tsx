@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import type { Memory } from '../../../../server/memory-model';
-import type { ReplayRunResult } from '../../../../server/replay-history';
-import type { ReplayRunSnapshot } from '../../../../server/replay-runs';
+import type { Memory } from '../../../../server/memory/memory-model';
+import type { ReplayRunResult } from '../../../../server/memory/replay-history';
+import type { ReplayRunSnapshot } from '../../../../server/memory/replay-runs';
 import { MemoryDetail } from '../index';
 
 const api = vi.hoisted(() => ({

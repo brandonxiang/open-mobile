@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import type { AdbClient } from '../adb';
+import type { AdbClient } from '../../device/adb';
 import type { Memory, MemoryStep, ScreenSize } from '../memory-model';
 import { createMemory } from '../memory-store';
 import { replayMemory, waitForStableUi } from '../replay-engine';

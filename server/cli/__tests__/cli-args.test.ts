@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vite-plus/test';
-import { DEFAULT_HOST, DEFAULT_PORT, parseCliArgs } from '../cli-args';
+import { DEFAULT_HOST, DEFAULT_PORT, parseCliArgs } from '../args';
 
 describe('cli args', () => {
   it('uses defaults', () => {

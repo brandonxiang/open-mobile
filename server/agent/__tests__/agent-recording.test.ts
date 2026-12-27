@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import type { AdbClient } from '../adb';
+import type { AdbClient } from '../../device/adb';
 import {
   bindAgentRecordingRun,
   discardAgentRecording,
@@ -15,10 +15,10 @@ import {
   startAgentRecording,
   stopAgentRecording,
 } from '../agent-recording';
-import { readMemory } from '../memory-store';
+import { readMemory } from '../../memory/memory-store';
 import type { ToolExecutionRecord } from '../phone-tools';
-import { createAgentMiddleware } from '../routes';
-import type { UiNode } from '../ui-tree';
+import { createAgentMiddleware } from '../../http/routes';
+import type { UiNode } from '../../device/ui-tree';
 
 let tmpDir: string;
 let previousDir: string | undefined;

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { escapeShellArg, type AdbClient } from './adb';
-import { launchAndroidApp, type ShellRunner } from './app-launcher';
-import { readForegroundApp } from './device-context';
+import { escapeShellArg, type AdbClient } from '../device/adb';
+import { launchAndroidApp, type ShellRunner } from '../device/app-launcher';
+import { readForegroundApp } from '../device/device-context';
 import {
   resolveAnchor,
   type Memory,
@@ -10,10 +10,10 @@ import {
   type ScreenSize,
 } from './memory-model';
 import { readMemory } from './memory-store';
-import { resolveKeyCode } from './phone-tools';
+import { resolveKeyCode } from '../agent/phone-tools';
 import { appendReplayRun, type ReplayRunResult, type ReplayStepResult } from './replay-history';
-import { readUiState, type DeviceUiState } from './ui-state';
-import { nodeCenter, type UiNode } from './ui-tree';
+import { readUiState, type DeviceUiState } from '../device/ui-state';
+import { nodeCenter, type UiNode } from '../device/ui-tree';
 
 const MAX_TEXT_INPUT_LENGTH = 500;
 const MAX_SCREENSHOT_BYTES = 6 * 1024 * 1024;

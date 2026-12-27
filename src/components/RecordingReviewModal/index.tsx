@@ -1,6 +1,6 @@
 import { Alert, Button, Modal } from 'antd';
-import type { Memory } from '../../../server/memory-model';
-import { detectRiskSteps } from '../../../server/recording-cleanup';
+import type { Memory } from '../../../server/memory/memory-model';
+import { detectRiskSteps } from '../../../server/memory/recording-cleanup';
 import { sourceLabel } from '@/components/MemoryList';
 
 export interface RecordingReviewModalProps {

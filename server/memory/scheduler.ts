@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { createAdbClient, type AdbClient } from './adb';
-import { resolveDeviceSerial } from './device-context';
-import { acquireDeviceLock, releaseDeviceLock } from './device-lock';
+import { createAdbClient, type AdbClient } from '../device/adb';
+import { resolveDeviceSerial } from '../device/device-context';
+import { acquireDeviceLock, releaseDeviceLock } from '../device/device-lock';
 import type { Memory } from './memory-model';
 import { listMemories, readMemory, writeMemory } from './memory-store';
 import { replayMemory } from './replay-engine';

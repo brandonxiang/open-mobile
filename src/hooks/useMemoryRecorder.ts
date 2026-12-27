@@ -6,7 +6,7 @@ import {
   type MemoryPoint,
   type MemoryStepInput,
   type ScreenSize,
-} from '../../server/memory-model';
+} from '../../server/memory/memory-model';
 import {
   appendMemorySteps,
   createMemory as createMemoryApi,
@@ -18,7 +18,7 @@ import {
   unlockMemoryRecording,
   type DeviceUiSnapshot,
 } from '@/services/memoryApi';
-import { cleanRecordedSteps } from '../../server/recording-cleanup';
+import { cleanRecordedSteps } from '../../server/memory/recording-cleanup';
 
 export type RecordedPointerType = 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel';
 

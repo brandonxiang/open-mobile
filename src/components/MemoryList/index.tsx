@@ -1,7 +1,7 @@
 import { HistoryOutlined } from '@ant-design/icons';
 import { Tooltip } from 'antd';
-import type { Memory } from '../../../server/memory-model';
-import type { ReplayRunResult } from '../../../server/replay-history';
+import type { Memory } from '../../../server/memory/memory-model';
+import type { ReplayRunResult } from '../../../server/memory/replay-history';
 import { formatTimestamp } from '@/services/memoryFormat';
 
 export interface MemoryListItem {

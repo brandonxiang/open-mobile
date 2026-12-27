@@ -3,8 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import type { AdbClient } from '../adb';
-import { acquireDeviceLock, getDeviceLock, resetDeviceLocksForTests } from '../device-lock';
+import type { AdbClient } from '../../device/adb';
+import {
+  acquireDeviceLock,
+  getDeviceLock,
+  resetDeviceLocksForTests,
+} from '../../device/device-lock';
 import { createMemory, readMemory } from '../memory-store';
 import type { Memory } from '../memory-model';
 import { listReplayRuns } from '../replay-history';

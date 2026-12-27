@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { useMemoryRecorder } from '../useMemoryRecorder';
-import type { Memory, MemoryStepInput } from '../../../server/memory-model';
+import type { Memory, MemoryStepInput } from '../../../server/memory/memory-model';
 
 const api = vi.hoisted(() => ({
   appendMemorySteps: vi.fn(),

@@ -3,17 +3,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createOpenMobServer } from './http-server';
-import { createAdbClient } from './adb';
-import { CLI_USAGE, DEFAULT_PORT, parseCliArgs } from './cli-args';
-import { resolveDeviceSerial } from './device-context';
-import { formatDoctorReport, runDoctor } from './doctor';
-import { listMemories, readMemory } from './memory-store';
-import { replayMemoryById } from './replay-engine';
-import { listReplayRuns } from './replay-history';
-import { formatSchedule } from './schedule';
-import { runUpdate } from './update';
-import { checkForUpdate, updateCheckDisabled } from './update-check';
+import { createOpenMobServer } from './http/server';
+import { createAdbClient } from './device/adb';
+import { CLI_USAGE, DEFAULT_PORT, parseCliArgs } from './cli/args';
+import { resolveDeviceSerial } from './device/device-context';
+import { formatDoctorReport, runDoctor } from './cli/doctor';
+import { listMemories, readMemory } from './memory/memory-store';
+import { replayMemoryById } from './memory/replay-engine';
+import { listReplayRuns } from './memory/replay-history';
+import { formatSchedule } from './memory/schedule';
+import { runUpdate } from './cli/update';
+import { checkForUpdate, updateCheckDisabled } from './cli/update-check';
 
 const MAX_PORT_ATTEMPTS = 10;
 

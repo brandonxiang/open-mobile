@@ -1,8 +1,8 @@
 import http from 'node:http';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { createAdbClient, type AdbDevice } from './adb';
-import { listAvailableModels } from './pi-runtime';
+import { createAdbClient, type AdbDevice } from '../device/adb';
+import { listAvailableModels } from '../agent/pi-runtime';
 import { checkForUpdate, isNewerVersion, type GitRunner } from './update-check';
 
 const MIN_NODE_MAJOR = 20;
